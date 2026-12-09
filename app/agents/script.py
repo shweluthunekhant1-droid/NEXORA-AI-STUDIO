@@ -69,7 +69,7 @@ def to_srt(script: dict) -> str:
     for index, cue in enumerate(script.get("subtitles") or [], start=1):
         start = _srt_time(float(cue["start_seconds"]))
         end = _srt_time(float(cue["end_seconds"]))
-        text = str(cue.get("text") or "").replace("\\r", " ").strip()
+        text = str(cue.get("text") or "").replace("\r", " ").strip()
         text = " ".join(text.splitlines())
-        blocks.append(f"{index}\\n{start} --> {end}\\n{text}")
-    return "\\n\\n".join(blocks) + ("\\n" if blocks else "")
+        blocks.append(f"{index}\n{start} --> {end}\n{text}")
+    return "\n\n".join(blocks) + ("\n" if blocks else "")

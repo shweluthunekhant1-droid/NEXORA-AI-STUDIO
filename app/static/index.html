@@ -106,6 +106,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
     <button type="button" onclick="renderProject()">Export Selected Video</button>
     <button type="button" class="secondary" onclick="exportVideoOnly()">Export Video Only</button>
+    <button type="button" class="secondary" onclick="exportAudioMix()">Export Audio Only</button>
    </div>
    <div id="separateExports" style="margin-top:10px"></div>
   </div>
@@ -358,6 +359,19 @@ async function renderProject() {
 async function exportVideoOnly() {
  $('includeAudio').value = 'false';
  await renderProject();
+}
+
+async function exportAudioMix() {
+ if (!activeProjectId) return;
+ $('renderMessage').textContent = 'Creating separate audio mix...';
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/audio-export', {method:'POST'});
+  $('renderMessage').textContent = 'Separate audio mix is ready.';
+  $('separateExports').innerHTML +=
+   '<br><a style="color:#d7b66b" href="' + result.file + '" download>Download audio-only mix (M4A)</a>';
+ } catch(e) {
+  $('renderMessage').textContent = 'Audio export error: ' + e.message;
+ }
 }
 
 function updateSubtitleDownloadLink() {

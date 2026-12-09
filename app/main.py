@@ -262,7 +262,7 @@ async def upload_project_audio(
 
 
 @app.get("/projects/{project_id}/audio-assets/{filename}")
-def get_project_audio(project_id: str, filename: str):
+def get_project_audio(project_id: str, filename: str, download: bool = False):
     path = project_path(project_id)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Project not found")
@@ -272,7 +272,7 @@ def get_project_audio(project_id: str, filename: str):
     if not asset.is_file():
         raise HTTPException(status_code=404, detail="Audio file not found")
     extension = filename.rsplit(".", 1)[1]
-    return FileResponse(asset, media_type=AUDIO_TYPES[extension])
+    return FileResponse(asset, media_type=AUDIO_TYPES[extension], filename=filename if download else None)
 
 
 @app.get("/projects/{project_id}/assets/{filename}")

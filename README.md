@@ -15,6 +15,9 @@ Android/Termux-first multi-agent media production workspace.
 - Editable scene-derived narration drafts and timed SRT subtitle export.
 - Project voiceover and background-music uploads with content-signature validation.
 - Optional FFmpeg voiceover/music mix in the final MP4 render.
+- Separate video-only and video-with-audio exports.
+- Selectable visual treatments: cinematic, documentary, clean, trailer, anime-colour treatment, and noir.
+- Per-scene independent subtitle text and voiceover script fields, with user-selected language tags.
 
 ## Run locally
 ```bash
@@ -36,8 +39,16 @@ The workflow distinguishes completed local checks from capabilities that still n
 - `GET /projects/{project_id}/subtitles.srt` downloads timed SRT captions.
 All draft wording is derived from the user's own scene descriptions and requires human review.
 
-## Render requirements
-Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. This renderer assembles scene visuals and text; it does not yet generate AI video, voice audio, or music. User-provided voiceover and music files can be uploaded and mixed into the final MP4. SRT captions can be downloaded separately but are not yet burned into the MP4 render.
+## Independent output choices
+- `PUT /projects/{project_id}/output-settings` stores subtitle language, voiceover language, video style, and whether the selected render includes audio.
+- `POST /projects/{project_id}/render` accepts `{"include_audio": false, "video_style": "cinematic"}` for a silent MP4 or `include_audio: true` for the uploaded voiceover/music mix.
+- `GET /renders/{project_id}?variant=video-only` downloads the silent MP4; `variant=with-audio` downloads the mixed version.
+- Voiceover and music source files are separately downloadable from their project audio asset URLs with `?download=true`.
+- Each scene has independent `subtitle_text` and `narration_text` fields. Users can write their own translations/captions and voiceover script per scene. SRT export uses the subtitle text; the voiceover script remains separate from subtitle text.
+- Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
+
+## Render requirements and honest limitations
+Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. The available styles are visual treatments applied to existing scene images/cards; they do not generate new cinematic footage or AI animation. The cinematic/trailer presets apply gentle camera movement and colour grading to still scenes. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions are downloadable separately and are not yet burned into the MP4 render.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.

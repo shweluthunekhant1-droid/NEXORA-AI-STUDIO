@@ -79,6 +79,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <div id="workflowMessage" class="muted" style="margin-top:10px">Workflow not checked yet.</div>
    <pre id="workflowReport"></pre>
   </div>
+  <div class="agent" id="scriptPanel" style="margin:14px 0">
+   <strong>Script & Subtitle Draft</strong>
+   <p class="muted">Formats your scene descriptions into editable narration and timed subtitle cues. It does not translate or call an AI language model.</p>
+   <button type="button" onclick="generateScriptDraft()">Generate Script Draft</button>
+   <a id="subtitleDownload" hidden style="color:#d7b66b;margin-left:10px" download>Download SRT Subtitles</a>
+   <div id="scriptMessage" class="muted" style="margin-top:10px">No script draft yet.</div>
+   <pre id="scriptReport"></pre>
+  </div>
   <button onclick="saveScenes()">Save Scene Changes</button>
   <button onclick="renderProject()" class="secondary">Render MP4 Preview</button>
   <div id="renderMessage" class="muted"></div>
@@ -213,6 +221,7 @@ async function openProject(id) {
  ).join('');
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
+ await loadScriptDraft();
  $('details').scrollIntoView({behavior:'smooth'});
 }
 
@@ -290,6 +299,40 @@ async function renderProject() {
  }
 }
 
+
+async function loadScriptDraft() {
+ if (!activeProjectId) return;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script');
+  if (result.script) {
+   $('scriptMessage').textContent = 'Draft ready · ' + result.script.total_duration_seconds + ' seconds · review before use.';
+   $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
+   $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) + '/subtitles.srt';
+   $('subtitleDownload').hidden = false;
+  } else {
+   $('scriptMessage').textContent = 'No script draft yet.';
+   $('scriptReport').textContent = '';
+   $('subtitleDownload').hidden = true;
+  }
+ } catch (e) {
+  $('scriptMessage').textContent = 'Script load error: ' + e.message;
+ }
+}
+
+async function generateScriptDraft() {
+ if (!activeProjectId) return;
+ $('scriptMessage').textContent = 'Building editable script and subtitle draft...';
+ try {
+  await saveScenes();
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script/generate', {method:'POST'});
+  $('scriptMessage').textContent = 'Draft created from scene descriptions. Please review the wording.';
+  $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
+  $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) + '/subtitles.srt';
+  $('subtitleDownload').hidden = false;
+ } catch (e) {
+  $('scriptMessage').textContent = 'Script draft error: ' + e.message;
+ }
+}
 
 async function loadWorkflow() {
  if (!activeProjectId) return;

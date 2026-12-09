@@ -31,19 +31,21 @@ def build_script(project: dict) -> dict:
             raise ValueError(f"Scene {index} needs a visual description.")
 
         # Keep the user's own wording; this is a production draft, not AI copywriting.
-        line = f"{purpose}. {visual}".strip()
+        line = str(scene.get("narration_text") or f"{purpose}. {visual}").strip()
+        subtitle_line = str(scene.get("subtitle_text") or visual).strip()
         narration.append({
             "scene": int(scene.get("scene", index)),
             "start_seconds": cursor,
             "end_seconds": cursor + duration,
             "text": line,
-            "source": "scene_metadata",
+            "source": "user_authored" if scene.get("narration_text") else "scene_metadata",
         })
         subtitles.append({
             "scene": int(scene.get("scene", index)),
             "start_seconds": cursor,
             "end_seconds": cursor + duration,
-            "text": visual,
+            "text": subtitle_line,
+            "source": "user_authored" if scene.get("subtitle_text") else "scene_metadata",
         })
         cursor += duration
 
@@ -56,7 +58,7 @@ def build_script(project: dict) -> dict:
         "requires_human_review": True,
         "notice": (
             "Draft assembled from your existing scene descriptions. "
-            "No translation or language-model generation was performed."
+            "No automatic translation or language-model generation was performed. User-provided localized text is preserved."
         ),
         "total_duration_seconds": cursor,
         "narration": narration,

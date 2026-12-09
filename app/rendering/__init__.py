@@ -1,0 +1,149 @@
+import json
+import re
+import subprocess
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECTS = ROOT / "data" / "projects"
+ASSETS = ROOT / "data" / "assets"
+EXPORTS = ROOT / "exports"
+
+PALETTES = [
+    ("0x101B32", "0xD6B875"),
+    ("0x171525", "0xA99BEF"),
+    ("0x28201D", "0xE6A66F"),
+    ("0x102523", "0x72D6BC"),
+    ("0x201629", "0xE59BB7"),
+]
+
+
+def run_ffmpeg(command):
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=240
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr[-3000:])
+    return result
+
+
+def render_project(project_id):
+    safe_id = str(uuid.UUID(project_id))
+    source = PROJECTS / f"{safe_id}.json"
+    if not source.is_file():
+        raise FileNotFoundError("Project not found")
+
+    project = json.loads(source.read_text(encoding="utf-8"))
+    scenes = project.get("scenes", [])
+    if not scenes:
+        raise RuntimeError("Project has no scenes")
+
+    font_match = subprocess.run(
+        ["fc-match", "-f", "%{file}", "DejaVuSans"],
+        capture_output=True, text=True
+    )
+    font = font_match.stdout.strip()
+    if not font or not Path(font).is_file():
+        raise RuntimeError("DejaVuSans font not found")
+
+    EXPORTS.mkdir(parents=True, exist_ok=True)
+    work = EXPORTS / ".render_work" / safe_id
+    work.mkdir(parents=True, exist_ok=True)
+
+    clips = []
+
+    for index, scene in enumerate(scenes):
+        duration = max(1, min(int(scene.get("duration_seconds", 5)), 30))
+        number = int(scene.get("scene", index + 1))
+        purpose = str(scene.get("purpose", "Scene"))
+        visual = str(scene.get("visual", ""))
+        background, accent = PALETTES[index % len(PALETTES)]
+
+        text_file = work / f"scene_{index + 1}.txt"
+        clip = work / f"scene_{index + 1}.mp4"
+
+        text_file.write_text(
+            f"NEXORA AI STUDIO\nSCENE {number:02d}\n"
+            f"{purpose}\n\n{visual}",
+            encoding="utf-8"
+        )
+
+        image_path = None
+        image_ref = scene.get("image")
+        if isinstance(image_ref, str):
+            match = re.fullmatch(
+                rf"/projects/{re.escape(safe_id)}/assets/"
+                r"([a-f0-9]{32}\.(?:jpg|png|webp))",
+                image_ref
+            )
+            if match:
+                candidate = ASSETS / safe_id / match.group(1)
+                if candidate.is_file():
+                    image_path = candidate
+
+        fade_duration = min(0.65, duration / 3)
+        fade_out_start = max(0, duration - fade_duration)
+
+        vf = (
+            "scale=1280:720:force_original_aspect_ratio=increase,"
+            "crop=1280:720,"
+            f"drawbox=x=0:y=0:w=iw:h=10:color={accent}:t=fill,"
+            f"drawbox=x=0:y=ih-10:w=iw:h=10:color={accent}:t=fill,"
+            f"drawbox=x=90:y=90:w=iw-180:h=ih-180:"
+            f"color={accent}@0.18:t=3,"
+            f"drawbox=x='mod(t*95\\,iw+420)-420':"
+            f"y=130:w=420:h=3:color={accent}@0.65:t=fill,"
+            f"drawbox=x=100:y=ih-150:w=iw-200:h=2:"
+            f"color={accent}@0.35:t=fill,"
+            f"drawtext=fontfile={font}:textfile={text_file}:"
+            "expansion=none:fontcolor=white:fontsize=38:"
+            "line_spacing=18:x=(w-text_w)/2:y=(h-text_h)/2:"
+            "box=1:boxcolor=black@0.45:boxborderw=32,"
+            f"fade=t=in:st=0:d={fade_duration},"
+            f"fade=t=out:st={fade_out_start}:d={fade_duration}"
+        )
+
+        if image_path:
+            input_args = [
+                "-loop", "1", "-framerate", "24",
+                "-i", str(image_path)
+            ]
+        else:
+            input_args = [
+                "-f", "lavfi", "-i",
+                f"color=c={background}:s=1280x720:r=24:d={duration}"
+            ]
+
+        command = [
+            "ffmpeg", "-y",
+            *input_args,
+            "-vf", vf,
+            "-t", str(duration),
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-crf", "25",
+            "-pix_fmt", "yuv420p",
+            "-an",
+            "-threads", "2",
+            str(clip)
+        ]
+
+        run_ffmpeg(command)
+        clips.append(clip)
+
+    concat_file = work / "concat.txt"
+    concat_file.write_text(
+        "".join(f"file '{clip.as_posix()}'\n" for clip in clips),
+        encoding="utf-8"
+    )
+
+    output = EXPORTS / f"{safe_id}.mp4"
+    run_ffmpeg([
+        "ffmpeg", "-y",
+        "-f", "concat", "-safe", "0",
+        "-i", str(concat_file),
+        "-c", "copy",
+        "-movflags", "+faststart",
+        str(output)
+    ])
+    return output

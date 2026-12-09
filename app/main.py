@@ -1,0 +1,263 @@
+import json
+import re
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from app.agents.core import AGENTS, create_plan
+from app.dashboard import router as dashboard_router
+from app.rendering import render_project
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECTS = ROOT / "data" / "projects"
+ASSETS = ROOT / "data" / "assets"
+PROJECTS.mkdir(parents=True, exist_ok=True)
+ASSETS.mkdir(parents=True, exist_ok=True)
+
+MAX_IMAGE_SIZE = 8 * 1024 * 1024
+
+app = FastAPI(
+    title="NEXORA AI STUDIO",
+    description="Multi-agent AI media production studio",
+    version="0.2.0"
+)
+
+
+def project_path(project_id: str) -> Path:
+    try:
+        safe_id = str(uuid.UUID(project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid project ID")
+    return PROJECTS / f"{safe_id}.json"
+
+
+def read_project(path: Path):
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Project not found")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=500, detail="Project data is invalid")
+
+
+def save_project(path: Path, project):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(
+        json.dumps(project, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    temp.replace(path)
+
+
+class ProjectRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    idea: str = Field(min_length=1, max_length=3000)
+    language: str = "en"
+
+
+@app.get("/")
+def home():
+    return {
+        "studio": "NEXORA AI STUDIO",
+        "version": "0.2.0",
+        "message": "Studio Core is running",
+        "docs": "/docs"
+    }
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "studio": "NEXORA"}
+
+
+@app.get("/agents")
+def agents():
+    return AGENTS
+
+
+@app.get("/projects")
+def list_projects():
+    result = []
+    for file in PROJECTS.glob("*.json"):
+        try:
+            result.append(json.loads(file.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError):
+            continue
+    return result
+
+
+@app.post("/projects")
+def new_project(request: ProjectRequest):
+    project_id = str(uuid.uuid4())
+    plan = create_plan(request.title, request.idea, request.language)
+    plan["id"] = project_id
+    save_project(PROJECTS / f"{project_id}.json", plan)
+    return plan
+
+
+@app.get("/projects/{project_id}")
+def get_project(project_id: str):
+    return read_project(project_path(project_id))
+
+
+@app.get("/system")
+def system_status():
+    return {
+        "api": "ready",
+        "project_storage": "ready",
+        "agent_manager": "ready",
+        "provider_hub": "not_connected",
+        "video_rendering": "ffmpeg_local",
+        "image_upload": "ready",
+        "ai_generation": "provider_required"
+    }
+
+
+class SceneInput(BaseModel):
+    scene: int
+    purpose: str
+    visual: str
+    duration_seconds: int = Field(ge=1, le=30)
+    image: str | None = None
+
+
+class SceneUpdate(BaseModel):
+    scenes: list[SceneInput]
+
+
+@app.put("/projects/{project_id}/scenes")
+def update_scenes(project_id: str, request: SceneUpdate):
+    path = project_path(project_id)
+    project = read_project(path)
+
+    old_scenes = {
+        int(s.get("scene", 0)): s
+        for s in project.get("scenes", [])
+    }
+
+    updated = []
+    for scene in request.scenes:
+        item = scene.dict()
+        old = old_scenes.get(scene.scene, {})
+        if not item.get("image") and old.get("image"):
+            item["image"] = old["image"]
+        updated.append(item)
+
+    project["scenes"] = updated
+    project["status"] = "edited"
+    save_project(path, project)
+    return {"status": "saved", "scenes": updated}
+
+
+@app.post("/projects/{project_id}/scenes/{scene_number}/image")
+async def upload_scene_image(
+    project_id: str,
+    scene_number: int,
+    file: UploadFile = File(...)
+):
+    path = project_path(project_id)
+    project = read_project(path)
+
+    scene = next(
+        (s for s in project.get("scenes", [])
+         if int(s.get("scene", 0)) == scene_number),
+        None
+    )
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Scene not found")
+
+    data = await file.read(MAX_IMAGE_SIZE + 1)
+    await file.close()
+
+    if len(data) > MAX_IMAGE_SIZE:
+        raise HTTPException(status_code=413, detail="Image exceeds 8 MB limit")
+
+    if data.startswith(b"\xff\xd8\xff"):
+        extension = "jpg"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        extension = "png"
+    elif (
+        len(data) >= 12
+        and data[:4] == b"RIFF"
+        and data[8:12] == b"WEBP"
+    ):
+        extension = "webp"
+    else:
+        raise HTTPException(
+            status_code=415,
+            detail="Only valid JPG, PNG and WebP images are supported"
+        )
+
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+
+    destination = folder / filename
+    destination.write_bytes(data)
+
+    image_url = f"/projects/{safe_id}/assets/{filename}"
+    scene["image"] = image_url
+    save_project(path, project)
+
+    return {
+        "status": "uploaded",
+        "scene": scene_number,
+        "image_url": image_url,
+        "size_bytes": len(data)
+    }
+
+
+@app.get("/projects/{project_id}/assets/{filename}")
+def get_scene_asset(project_id: str, filename: str):
+    path = project_path(project_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    if not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", filename):
+        raise HTTPException(status_code=400, detail="Invalid asset filename")
+
+    asset = ASSETS / str(uuid.UUID(project_id)) / filename
+    if not asset.is_file():
+        raise HTTPException(status_code=404, detail="Image not found")
+
+    media = {
+        "jpg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp"
+    }[filename.rsplit(".", 1)[1]]
+
+    return FileResponse(asset, media_type=media)
+
+
+@app.post("/projects/{project_id}/render")
+def create_render(project_id: str):
+    try:
+        output = render_project(project_id)
+        return {
+            "status": "rendered",
+            "file": f"/renders/{project_id}",
+            "size_bytes": output.stat().st_size
+        }
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/renders/{project_id}")
+def get_render(project_id: str):
+    output = ROOT / "exports" / f"{uuid.UUID(project_id)}.mp4"
+    if not output.exists():
+        raise HTTPException(status_code=404, detail="Render not found")
+    return FileResponse(
+        output,
+        media_type="video/mp4",
+        filename=f"NEXORA-{project_id}.mp4"
+    )
+
+
+app.include_router(dashboard_router)

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXORA AI STUDIO</title>
+<style>
+:root{color-scheme:dark;--bg:#090a0d;--panel:#14161c;--line:#292d37;--gold:#d7b66b;--muted:#9298a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f4f4f5;font-family:Arial,sans-serif}
+header{padding:20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.logo{font-weight:900;letter-spacing:2px;color:var(--gold);font-size:20px}
+.status{font-size:12px;color:#9bd5a6}
+main{max-width:1000px;margin:auto;padding:20px}
+h1{font-size:25px;margin:10px 0}
+h2{font-size:17px}
+.muted{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;margin:15px 0}
+.agent{padding:14px;border:1px solid var(--line);border-radius:10px;background:#101217}
+.agent strong{color:var(--gold);display:block;margin-bottom:7px}
+input,textarea,select{width:100%;padding:13px;margin:7px 0 12px;background:#0b0d11;border:1px solid var(--line);border-radius:8px;color:white;font:inherit}
+textarea{min-height:90px;resize:vertical}
+button{background:var(--gold);border:0;border-radius:8px;padding:13px 17px;font-weight:bold;color:#17130a;cursor:pointer}
+button.secondary{background:#282c35;color:white}
+.project{border:1px solid var(--line);border-radius:9px;padding:13px;margin:9px 0;cursor:pointer}
+.project:hover{border-color:var(--gold)}
+.scene{border-left:3px solid var(--gold);padding:10px 13px;margin:12px 0;background:#101217}
+#message{margin:10px 0;color:#9bd5a6;font-size:13px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">NEXORA <span style="color:white">AI STUDIO</span></div>
+ <div class="status" id="status">● Connecting...</div>
+</header>
+<main>
+ <h1>Creative Command Center</h1>
+ <p class="muted">Your multi-agent media production workspace.</p>
+
+ <section class="panel">
+  <h2>Studio Agents</h2>
+  <div class="grid" id="agents"></div>
+ </section>
+
+ <section class="panel">
+  <h2>Create New Project</h2>
+  <form id="projectForm">
+   <label>Project title</label>
+   <input id="title" required maxlength="100" placeholder="My cinematic film">
+   <label>Story / Creative idea</label>
+   <textarea id="idea" required maxlength="3000" placeholder="Describe the film you want to create..."></textarea>
+   <label>Language</label>
+   <select id="language">
+    <option value="en">English</option>
+    <option value="my">မြန်မာ</option>
+    <option value="both">English + Burmese</option>
+   </select>
+   <button type="submit">＋ Create Project</button>
+  </form>
+  <div id="message"></div>
+ </section>
+
+ <section class="panel">
+  <h2>My Projects</h2>
+  <div id="projects" class="muted">Loading projects...</div>
+ </section>
+
+ <section class="panel" id="details" hidden>
+  <h2 id="projectTitle">Project Details</h2>
+  <p id="projectIdea" class="muted"></p>
+  <div id="scenes"></div>
+  <button onclick="saveScenes()">Save Scene Changes</button>
+  <button onclick="renderProject()" class="secondary">Render MP4 Preview</button>
+  <div id="renderMessage" class="muted"></div>
+  <h2>Generation Status</h2>
+  <pre id="generation"></pre>
+  <button class="secondary" onclick="document.getElementById('details').hidden=true">Close</button>
+ </section>
+
+ <section class="panel">
+  <h2>Production Engine</h2>
+  <div class="grid">
+   <div class="agent"><strong>AI Image</strong><span class="muted">Provider connection pending</span></div>
+   <div class="agent"><strong>AI Video</strong><span class="muted">Provider connection pending</span></div>
+   <div class="agent"><strong>AI Voice</strong><span class="muted">Provider connection pending</span></div>
+   <div class="agent"><strong>AI Music</strong><span class="muted">Provider connection pending</span></div>
+  </div>
+ </section>
+ <p class="muted">NEXORA AI STUDIO · Private local workspace · v0.1.0</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let activeProjectId = null;
+
+async function api(path, options={}) {
+ const response = await fetch(path, options);
+ if (!response.ok) throw new Error(await response.text());
+ return response.json();
+}
+
+async function load() {
+ try {
+  const [health, agents] = await Promise.all([
+   api('/health'), api('/agents')
+  ]);
+  $('status').textContent = '● SYSTEM ONLINE';
+  $('agents').innerHTML = Object.values(agents).map(a =>
+   `<div class="agent"><strong>${a.name}</strong><span class="muted">${a.role}</span></div>`
+  ).join('');
+  await loadProjects();
+ } catch(e) {
+  $('status').textContent = '● CONNECTION ERROR';
+  $('message').textContent = e.message;
+ }
+}
+
+async function loadProjects() {
+ const projects = await api('/projects');
+ $('projects').innerHTML = projects.length ? projects.map(p =>
+  `<div class="project" data-id="${p.id}">
+   <strong>${escapeHtml(p.title)}</strong>
+   <div class="muted">${escapeHtml(p.status)} · ${p.scenes.length} scenes</div>
+  </div>`
+ ).join('') : 'No projects yet.';
+ document.querySelectorAll('.project').forEach(el =>
+  el.addEventListener('click', () => openProject(el.dataset.id))
+ );
+}
+
+function escapeHtml(value) {
+ return String(value).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
+ );
+}
+
+$('projectForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ $('message').textContent = 'Creating project...';
+ try {
+  const project = await api('/projects', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    title:$('title').value,
+    idea:$('idea').value,
+    language:$('language').value
+   })
+  });
+  $('message').textContent = 'Project created successfully: ' + project.id;
+  $('projectForm').reset();
+  await loadProjects();
+  await openProject(project.id);
+ } catch(err) {
+  $('message').textContent = 'Error: ' + err.message;
+ }
+});
+
+async function openProject(id) {
+ const p = await api('/projects/' + encodeURIComponent(id));
+ $('details').hidden = false;
+ $('projectTitle').textContent = p.title;
+ activeProjectId = p.id;
+ $('projectIdea').textContent = p.idea;
+ $('scenes').innerHTML = p.scenes.map((s,i) =>
+  `<div class="scene" data-scene="${s.scene}">
+   <strong>Scene ${s.scene}</strong>
+   <label>Purpose</label>
+   <input id="purpose_${i}" value="${escapeHtml(s.purpose)}">
+   <label>Visual description</label>
+   <textarea id="visual_${i}">${escapeHtml(s.visual)}</textarea>
+   <label>Duration (1–30 seconds)</label>
+   <input id="duration_${i}" type="number" min="1" max="30" value="${s.duration_seconds}">
+   <label>Scene Image (PNG / JPEG / WebP · Max 8 MB)</label>
+   <input id="image_file_${i}" type="file" accept="image/png,image/jpeg,image/webp" onchange="uploadSceneImage(${i})">
+   <div id="image_status_${i}" class="muted">Choose an image for this scene.</div>
+   <img id="image_preview_${i}" ${s.image ? `src="${escapeHtml(s.image)}"` : 'hidden'} alt="Scene ${s.scene} preview" style="display:${s.image ? 'block' : 'none'};width:100%;max-height:260px;object-fit:contain;margin-top:12px;border-radius:10px;background:#111;">
+   </div>`
+ ).join('');
+ $('generation').textContent = JSON.stringify(p.generation,null,2);
+ $('details').scrollIntoView({behavior:'smooth'});
+}
+
+async function uploadSceneImage(index) {
+ const input = $('image_file_' + index);
+ const status = $('image_status_' + index);
+ const preview = $('image_preview_' + index);
+ const file = input.files && input.files[0];
+
+ if (!file) return;
+
+ if (file.size > 8 * 1024 * 1024) {
+  status.textContent = 'Image is too large. Maximum size is 8 MB.';
+  input.value = '';
+  return;
+ }
+
+ status.textContent = 'Uploading image...';
+
+ try {
+  const card = input.closest('.scene');
+  const sceneNumber = card.dataset.scene;
+  const form = new FormData();
+  form.append('file', file);
+
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) +
+   '/scenes/' + encodeURIComponent(sceneNumber) + '/image',
+   { method: 'POST', body: form }
+  );
+
+  preview.src = result.image_url;
+  preview.style.display = 'block';
+  preview.hidden = false;
+  status.textContent = 'Image uploaded successfully.';
+  await loadProjects();
+ } catch (e) {
+  status.textContent = 'Upload error: ' + e.message;
+ }
+}
+
+async function saveScenes() {
+ if (!activeProjectId) return;
+ const cards = [...$('scenes').querySelectorAll('.scene')];
+ const scenes = cards.map((card,i) => ({
+  scene:i+1,
+  purpose:$('purpose_'+i).value,
+  visual:$('visual_'+i).value,
+  duration_seconds:Number($('duration_'+i).value)
+ }));
+ $('renderMessage').textContent = 'Saving scenes...';
+ try {
+  await api('/projects/'+activeProjectId+'/scenes', {
+   method:'PUT',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({scenes})
+  });
+  $('renderMessage').textContent = 'Scene changes saved.';
+  await loadProjects();
+ } catch(e) {
+  $('renderMessage').textContent = 'Save error: '+e.message;
+ }
+}
+
+async function renderProject() {
+ if (!activeProjectId) return;
+ await saveScenes();
+ $('renderMessage').textContent = 'Rendering MP4. Please wait...';
+ try {
+  const result = await api('/projects/'+activeProjectId+'/render', {method:'POST'});
+  $('renderMessage').innerHTML =
+   'Render complete. <a style="color:#d7b66b" href="'+result.file+'" target="_blank">Open MP4 Preview</a>';
+ } catch(e) {
+  $('renderMessage').textContent = 'Render error: '+e.message;
+ }
+}
+
+load();
+</script>
+</body>
+</html>

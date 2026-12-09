@@ -12,6 +12,7 @@ Android/Termux-first multi-agent media production workspace.
 - Provider capability registry for image, video, voice, and music.
 - Dashboard and API provider status without exposing credentials.
 - Dashboard controls for running and viewing the workflow report.
+- Editable scene-derived narration drafts and timed SRT subtitle export.
 
 ## Run locally
 ```bash
@@ -25,10 +26,16 @@ Open `http://127.0.0.1:8000/studio`.
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.
 - `GET /projects/{project_id}/workflow` returns the latest saved report.
 
-The workflow distinguishes completed local checks from capabilities that still need providers. Script generation requires a language-model provider. AI image/video/voice/music generation requires configured media providers. These integrations are not connected by default, and no paid API is called automatically.
+The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. AI image/video/voice/music generation still requires configured media providers. These integrations are not connected by default, and no paid API is called automatically.
+
+## Script and subtitle API
+- `POST /projects/{project_id}/script/generate` creates a draft from existing scene metadata.
+- `GET /projects/{project_id}/script` returns the saved draft.
+- `GET /projects/{project_id}/subtitles.srt` downloads timed SRT captions.
+All draft wording is derived from the user's own scene descriptions and requires human review.
 
 ## Render requirements
-Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. This renderer assembles scene visuals and text; it does not yet generate AI video, narration, music, or subtitle tracks.
+Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. This renderer assembles scene visuals and text; it does not yet generate AI video, voice audio, or music. SRT captions can be downloaded separately but are not yet burned into the MP4 render.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.

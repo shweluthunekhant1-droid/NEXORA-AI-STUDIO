@@ -441,7 +441,7 @@ def get_render(project_id: str, variant: str = "with-audio"):
     return FileResponse(
         output,
         media_type="video/mp4",
-        filename=f"NEXORA-{project_id}.mp4"
+        filename=f"NEXORA-{project_id}-{variant}.mp4"
     )
 
 

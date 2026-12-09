@@ -310,7 +310,7 @@ class OutputSettingsRequest(BaseModel):
 
 class RenderRequest(BaseModel):
     include_audio: bool = True
-    video_style: str = Field(default="cinematic", regex="^(cinematic|documentary|clean|trailer|anime|noir)$")
+    video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
 
 
 @app.put("/projects/{project_id}/output-settings")

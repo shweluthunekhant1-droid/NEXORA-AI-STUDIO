@@ -13,6 +13,7 @@ from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project
 from app.providers import provider_status
+from app.media import AUDIO_TYPES, detect_audio_extension
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "data" / "projects"
@@ -21,6 +22,7 @@ PROJECTS.mkdir(parents=True, exist_ok=True)
 ASSETS.mkdir(parents=True, exist_ok=True)
 
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
+MAX_AUDIO_SIZE = 25 * 1024 * 1024
 
 app = FastAPI(
     title="NEXORA AI STUDIO",
@@ -218,6 +220,59 @@ async def upload_scene_image(
         "image_url": image_url,
         "size_bytes": len(data)
     }
+
+
+@app.post("/projects/{project_id}/audio/{track_type}")
+async def upload_project_audio(
+    project_id: str,
+    track_type: str,
+    file: UploadFile = File(...)
+):
+    if track_type not in {"voiceover", "music"}:
+        raise HTTPException(status_code=400, detail="Track type must be voiceover or music")
+
+    path = project_path(project_id)
+    project = read_project(path)
+    data = await file.read(MAX_AUDIO_SIZE + 1)
+    await file.close()
+
+    if len(data) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=413, detail="Audio exceeds 25 MB limit")
+
+    extension = detect_audio_extension(data)
+    if not extension:
+        raise HTTPException(status_code=415, detail="Unsupported or invalid audio file")
+
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / filename).write_bytes(data)
+
+    audio_url = f"/projects/{safe_id}/audio-assets/{filename}"
+    project.setdefault("audio", {})[track_type] = audio_url
+    save_project(path, project)
+    return {
+        "status": "uploaded",
+        "track": track_type,
+        "audio_url": audio_url,
+        "size_bytes": len(data),
+        "media_type": AUDIO_TYPES[extension]
+    }
+
+
+@app.get("/projects/{project_id}/audio-assets/{filename}")
+def get_project_audio(project_id: str, filename: str):
+    path = project_path(project_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not re.fullmatch(r"[a-f0-9]{32}\.(mp3|wav|ogg|flac|m4a|aac)", filename):
+        raise HTTPException(status_code=400, detail="Invalid audio filename")
+    asset = ASSETS / str(uuid.UUID(project_id)) / filename
+    if not asset.is_file():
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    extension = filename.rsplit(".", 1)[1]
+    return FileResponse(asset, media_type=AUDIO_TYPES[extension])
 
 
 @app.get("/projects/{project_id}/assets/{filename}")

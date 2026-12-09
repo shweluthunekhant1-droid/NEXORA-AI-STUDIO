@@ -252,6 +252,10 @@ async function openProject(id) {
    <input id="purpose_${i}" value="${escapeHtml(s.purpose)}">
    <label>Visual description</label>
    <textarea id="visual_${i}">${escapeHtml(s.visual)}</textarea>
+   <label>Subtitle line · type your translation or preferred caption</label>
+   <textarea id="subtitle_text_${i}" placeholder="Leave blank to use the visual description">${escapeHtml(s.subtitle_text || '')}</textarea>
+   <label>Voiceover script · separate from subtitles</label>
+   <textarea id="narration_text_${i}" placeholder="Leave blank to use the scene purpose and visual text">${escapeHtml(s.narration_text || '')}</textarea>
    <label>Duration (1–30 seconds)</label>
    <input id="duration_${i}" type="number" min="1" max="30" value="${s.duration_seconds}">
    <label>Scene Image (PNG / JPEG / WebP · Max 8 MB)</label>
@@ -312,7 +316,9 @@ async function saveScenes() {
   scene:i+1,
   purpose:$('purpose_'+i).value,
   visual:$('visual_'+i).value,
-  duration_seconds:Number($('duration_'+i).value)
+  duration_seconds:Number($('duration_'+i).value),
+  subtitle_text:$('subtitle_text_'+i).value,
+  narration_text:$('narration_text_'+i).value
  }));
  $('renderMessage').textContent = 'Saving scenes...';
  try {
@@ -352,6 +358,13 @@ async function renderProject() {
 async function exportVideoOnly() {
  $('includeAudio').value = 'false';
  await renderProject();
+}
+
+function updateSubtitleDownloadLink() {
+ if (!activeProjectId) return;
+ const language = ($('subtitleLanguage').value || 'same').trim();
+ $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) +
+  '/subtitles.srt?language=' + encodeURIComponent(language === 'same' ? 'und' : language);
 }
 
 async function loadOutputSettings() {
@@ -455,7 +468,7 @@ async function loadScriptDraft() {
   if (result.script) {
    $('scriptMessage').textContent = 'Draft ready · ' + result.script.total_duration_seconds + ' seconds · review before use.';
    $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
-   $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) + '/subtitles.srt';
+   updateSubtitleDownloadLink();
    $('subtitleDownload').hidden = false;
   } else {
    $('scriptMessage').textContent = 'No script draft yet.';

@@ -13,6 +13,8 @@ Android/Termux-first multi-agent media production workspace.
 - Dashboard and API provider status without exposing credentials.
 - Dashboard controls for running and viewing the workflow report.
 - Editable scene-derived narration drafts and timed SRT subtitle export.
+- Project voiceover and background-music uploads with content-signature validation.
+- Optional FFmpeg voiceover/music mix in the final MP4 render.
 
 ## Run locally
 ```bash
@@ -35,7 +37,7 @@ The workflow distinguishes completed local checks from capabilities that still n
 All draft wording is derived from the user's own scene descriptions and requires human review.
 
 ## Render requirements
-Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. This renderer assembles scene visuals and text; it does not yet generate AI video, voice audio, or music. SRT captions can be downloaded separately but are not yet burned into the MP4 render.
+Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. This renderer assembles scene visuals and text; it does not yet generate AI video, voice audio, or music. User-provided voiceover and music files can be uploaded and mixed into the final MP4. SRT captions can be downloaded separately but are not yet burned into the MP4 render.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.
@@ -48,3 +50,9 @@ Keep API keys in environment variables or a local `.env` file. Never commit secr
 External generation is disabled by default. Copy `.env.example` to a local `.env` file, select only supported providers, and keep credentials in environment variables or deployment secrets. Set `NEXORA_ENABLE_EXTERNAL_PROVIDERS=true` only after reviewing provider pricing and limits.
 
 The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works; model-specific generation adapters and end-to-end provider tests are still required.
+
+## Audio track API
+- `POST /projects/{project_id}/audio/voiceover` uploads a voiceover track.
+- `POST /projects/{project_id}/audio/music` uploads a background-music track.
+- `GET /projects/{project_id}/audio-assets/{filename}` serves a validated project audio asset.
+Supported signatures: MP3, WAV, OGG, FLAC, M4A and AAC. Each upload is limited to 25 MB. Voiceover is mixed at normal level and music is ducked to a lower default level. The source files remain project assets. Only upload audio you have permission to use.

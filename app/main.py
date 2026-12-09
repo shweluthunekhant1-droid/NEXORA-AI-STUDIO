@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.agents.core import AGENTS, create_plan
+from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project
 
@@ -231,6 +232,29 @@ def get_scene_asset(project_id: str, filename: str):
     }[filename.rsplit(".", 1)[1]]
 
     return FileResponse(asset, media_type=media)
+
+
+@app.post("/projects/{project_id}/agents/run")
+def run_project_agents(project_id: str):
+    path = project_path(project_id)
+    project = read_project(path)
+    workflow = run_agent_workflow(project, ffmpeg_available=bool(shutil.which("ffmpeg")))
+    project["workflow"] = workflow
+    save_project(path, project)
+    return {
+        "status": "workflow_checked",
+        "project_id": project_id,
+        "workflow": workflow
+    }
+
+
+@app.get("/projects/{project_id}/workflow")
+def get_project_workflow(project_id: str):
+    project = read_project(project_path(project_id))
+    workflow = project.get("workflow")
+    if not workflow:
+        return {"status": "not_started", "project_id": project_id, "workflow": None}
+    return {"status": "ready", "project_id": project_id, "workflow": workflow}
 
 
 @app.post("/projects/{project_id}/render")

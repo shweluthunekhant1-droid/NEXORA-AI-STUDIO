@@ -29,11 +29,14 @@ def run_ffmpeg(command):
     return result
 
 
-def render_project(project_id):
+def render_project(project_id, include_audio=True, style="cinematic"):
     safe_id = str(uuid.UUID(project_id))
     source = PROJECTS / f"{safe_id}.json"
     if not source.is_file():
         raise FileNotFoundError("Project not found")
+
+    if style not in {"cinematic", "documentary", "clean", "trailer", "anime", "noir"}:
+        raise ValueError("Unsupported video style")
 
     project = json.loads(source.read_text(encoding="utf-8"))
     scenes = project.get("scenes", [])
@@ -86,9 +89,18 @@ def render_project(project_id):
         fade_duration = min(0.65, duration / 3)
         fade_out_start = max(0, duration - fade_duration)
 
+        style_filters = {
+            "cinematic": "zoompan=z='min(zoom+0.0005,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,eq=contrast=1.12:saturation=0.88:gamma=0.98,vignette=PI/5",
+            "documentary": "eq=contrast=1.04:saturation=1.05",
+            "clean": "eq=contrast=1.02:saturation=1.0",
+            "trailer": "zoompan=z='min(zoom+0.0007,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,eq=contrast=1.22:saturation=1.12,vignette=PI/4",
+            "anime": "eq=contrast=1.12:saturation=1.35",
+            "noir": "hue=s=0,eq=contrast=1.25:brightness=-0.02"
+        }
         vf = (
             "scale=1280:720:force_original_aspect_ratio=increase,"
             "crop=1280:720,"
+            f"{style_filters[style]},"
             f"drawbox=x=0:y=0:w=iw:h=10:color={accent}:t=fill,"
             f"drawbox=x=0:y=ih-10:w=iw:h=10:color={accent}:t=fill,"
             f"drawbox=x=90:y=90:w=iw-180:h=ih-180:"
@@ -139,8 +151,9 @@ def render_project(project_id):
         encoding="utf-8"
     )
 
-    output = EXPORTS / f"{safe_id}.mp4"
-    audio_tracks = project.get("audio") or {}
+    variant = "with-audio" if include_audio else "video-only"
+    output = EXPORTS / f"{safe_id}-{variant}.mp4"
+    audio_tracks = (project.get("audio") or {}) if include_audio else {}
     resolved_audio = []
     for track_name in ("voiceover", "music"):
         audio_ref = audio_tracks.get(track_name)

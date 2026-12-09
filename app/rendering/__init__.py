@@ -4,6 +4,8 @@ import subprocess
 import uuid
 from pathlib import Path
 
+from app.media import AUDIO_TYPES
+
 ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = ROOT / "data" / "projects"
 ASSETS = ROOT / "data" / "assets"
@@ -138,12 +140,66 @@ def render_project(project_id):
     )
 
     output = EXPORTS / f"{safe_id}.mp4"
+    audio_tracks = project.get("audio") or {}
+    resolved_audio = []
+    for track_name in ("voiceover", "music"):
+        audio_ref = audio_tracks.get(track_name)
+        if not isinstance(audio_ref, str):
+            continue
+        match = re.fullmatch(
+            rf"/projects/{re.escape(safe_id)}/audio-assets/"
+            r"([a-f0-9]{32}\\.(?:mp3|wav|ogg|flac|m4a|aac))",
+            audio_ref
+        )
+        if not match:
+            continue
+        candidate = ASSETS / safe_id / match.group(1)
+        if candidate.is_file():
+            resolved_audio.append((track_name, candidate))
+
+    silent_output = work / "silent.mp4" if resolved_audio else output
     run_ffmpeg([
         "ffmpeg", "-y",
         "-f", "concat", "-safe", "0",
         "-i", str(concat_file),
         "-c", "copy",
         "-movflags", "+faststart",
-        str(output)
+        str(silent_output)
     ])
+
+    if resolved_audio:
+        total_duration = sum(
+            max(1, min(int(scene.get("duration_seconds", 5)), 30))
+            for scene in scenes
+        )
+        filters = []
+        labels = []
+        command = ["ffmpeg", "-y", "-i", str(silent_output)]
+        for input_index, (track_name, audio_path) in enumerate(resolved_audio, start=1):
+            command.extend(["-i", str(audio_path)])
+            label = f"track{input_index}"
+            volume = "1.0" if track_name == "voiceover" else "0.18"
+            filters.append(
+                f"[{input_index}:a]aresample=async=1:first_pts=0,"
+                f"volume={volume},apad,atrim=duration={total_duration}[{label}]"
+            )
+            labels.append(f"[{label}]")
+
+        filters.append(
+            f"{''.join(labels)}amix=inputs={len(labels)}:duration=longest:"
+            "dropout_transition=2,alimiter=limit=0.95[aout]"
+        )
+        command.extend([
+            "-filter_complex", ";".join(filters),
+            "-map", "0:v:0",
+            "-map", "[aout]",
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-b:a", "160k",
+            "-t", str(total_duration),
+            "-movflags", "+faststart",
+            str(output)
+        ])
+        run_ffmpeg(command)
+
     return output

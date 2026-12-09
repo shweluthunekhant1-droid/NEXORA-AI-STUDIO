@@ -31,7 +31,25 @@ class ScriptDraftTests(unittest.TestCase):
         }
         result = build_script(project)
         self.assertIn("နေထွက်ချိန်", result["subtitles"][0]["text"])
-        self.assertIn("No translation", result["notice"])
+        self.assertIn("No automatic translation", result["notice"])
+
+    def test_uses_separate_user_authored_subtitle_and_voiceover_text(self):
+        project = {
+            "language": "en",
+            "scenes": [{
+                "scene": 1,
+                "purpose": "Opening",
+                "visual": "A sunrise",
+                "subtitle_text": "မင်္ဂလာနံနက်ခင်းပါ",
+                "narration_text": "Good morning, everyone.",
+                "duration_seconds": 6,
+            }],
+        }
+        result = build_script(project)
+        self.assertEqual(result["subtitles"][0]["text"], "မင်္ဂလာနံနက်ခင်းပါ")
+        self.assertEqual(result["narration"][0]["text"], "Good morning, everyone.")
+        self.assertEqual(result["subtitles"][0]["source"], "user_authored")
+        self.assertEqual(result["narration"][0]["source"], "user_authored")
 
     def test_rejects_invalid_scene(self):
         with self.assertRaises(ValueError):

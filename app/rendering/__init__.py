@@ -148,7 +148,7 @@ def render_project(project_id):
             continue
         match = re.fullmatch(
             rf"/projects/{re.escape(safe_id)}/audio-assets/"
-            r"([a-f0-9]{32}\\.(?:mp3|wav|ogg|flac|m4a|aac))",
+            r"([a-f0-9]{32}\.(?:mp3|wav|ogg|flac|m4a|aac))",
             audio_ref
         )
         if not match:

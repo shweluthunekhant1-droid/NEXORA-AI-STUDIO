@@ -47,8 +47,8 @@ class ScriptDraftTests(unittest.TestCase):
             ]
         }
         result = to_srt(script)
-        self.assertIn("1\\n00:00:00,000 --> 00:00:05,000\\nFirst line", result)
-        self.assertIn("2\\n00:00:05,000 --> 00:00:13,000\\nSecond line", result)
+        self.assertIn("1\n00:00:00,000 --> 00:00:05,000\nFirst line", result)
+        self.assertIn("2\n00:00:05,000 --> 00:00:13,000\nSecond line", result)
 
 
 if __name__ == "__main__":

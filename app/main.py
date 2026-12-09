@@ -133,6 +133,8 @@ class SceneInput(BaseModel):
     visual: str
     duration_seconds: int = Field(ge=1, le=30)
     image: str | None = None
+    subtitle_text: str | None = Field(default=None, max_length=2000)
+    narration_text: str | None = Field(default=None, max_length=4000)
 
 
 class SceneUpdate(BaseModel):
@@ -153,8 +155,9 @@ def update_scenes(project_id: str, request: SceneUpdate):
     for scene in request.scenes:
         item = scene.dict()
         old = old_scenes.get(scene.scene, {})
-        if not item.get("image") and old.get("image"):
-            item["image"] = old["image"]
+        for field in ("image", "subtitle_text", "narration_text"):
+            if item.get(field) is None and old.get(field) is not None:
+                item[field] = old[field]
         updated.append(item)
 
     project["scenes"] = updated
@@ -365,15 +368,19 @@ def get_project_script(project_id: str):
 
 
 @app.get("/projects/{project_id}/subtitles.srt")
-def download_project_subtitles(project_id: str):
+def download_project_subtitles(project_id: str, language: str | None = None):
     project = read_project(project_path(project_id))
     script = project.get("script")
     if not script:
         raise HTTPException(status_code=404, detail="Generate a script draft first")
+    settings = project.get("output_settings") or {}
+    subtitle_language = (language or settings.get("subtitle_language") or script.get("language") or "und").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{2,35}", subtitle_language):
+        raise HTTPException(status_code=422, detail="Invalid subtitle language code")
     return Response(
         content=to_srt(script),
         media_type="application/x-subrip; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="NEXORA-{project_id}.srt"'}
+        headers={"Content-Disposition": f'attachment; filename="NEXORA-{project_id}-{subtitle_language}.srt"'}
     )
 
 

@@ -78,11 +78,40 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <label>Voiceover</label>
    <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
    <div id="voiceoverStatus" class="muted">No voiceover uploaded.</div>
-   <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio>
+   <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="voiceoverDownload" hidden download style="color:#d7b66b">Download voiceover separately</a>
    <label>Background music</label>
    <input id="musicFile" type="file" accept="audio/*" onchange="uploadAudioTrack('music')">
    <div id="musicStatus" class="muted">No background music uploaded.</div>
-   <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio>
+   <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="musicDownload" hidden download style="color:#d7b66b">Download music separately</a>
+  </div>
+  <div class="agent" id="outputSettingsPanel" style="margin:14px 0">
+   <strong>Output Studio · Separate Export Controls</strong>
+   <p class="muted">Choose the video look, export video with or without audio, and set independent subtitle and voiceover language targets.</p>
+   <label>Video style</label>
+   <select id="videoStyle">
+    <option value="cinematic">Cinematic · slow camera movement and film grade</option>
+    <option value="documentary">Documentary · natural colour</option>
+    <option value="clean">Clean · neutral presentation</option>
+    <option value="trailer">Trailer · dramatic contrast and movement</option>
+    <option value="anime">Anime · vivid colour treatment (not AI anime generation)</option>
+    <option value="noir">Noir · black and white</option>
+   </select>
+   <label>Export video</label>
+   <select id="includeAudio">
+    <option value="true">Video + uploaded audio mix</option>
+    <option value="false">Video only · no audio track</option>
+   </select>
+   <label>Subtitle language code (BCP-47, e.g. my, en, ja, ko, zh-Hans, ar)</label>
+   <input id="subtitleLanguage" value="same" placeholder="same or language code">
+   <label>Voiceover language code (e.g. my, en, ja, ko, fr, es)</label>
+   <input id="voiceoverLanguage" value="same" placeholder="same or language code">
+   <button type="button" class="secondary" onclick="saveOutputSettings()">Save Output Choices</button>
+   <div id="outputSettingsMessage" class="muted" style="margin-top:9px">Language choices can be saved. Translation and AI voice generation require a language provider.</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" onclick="renderProject()">Export Selected Video</button>
+    <button type="button" class="secondary" onclick="exportVideoOnly()">Export Video Only</button>
+   </div>
+   <div id="separateExports" style="margin-top:10px"></div>
   </div>
   <div id="workflowPanel" class="agent" style="margin:14px 0">
    <strong>Agent Workflow & QA</strong>
@@ -302,13 +331,61 @@ async function saveScenes() {
 async function renderProject() {
  if (!activeProjectId) return;
  await saveScenes();
- $('renderMessage').textContent = 'Rendering MP4. Please wait...';
+ await saveOutputSettings(false);
+ const includeAudio = $('includeAudio').value === 'true';
+ const videoStyle = $('videoStyle').value;
+ $('renderMessage').textContent = 'Rendering ' + videoStyle + ' video...';
  try {
-  const result = await api('/projects/'+activeProjectId+'/render', {method:'POST'});
-  $('renderMessage').innerHTML =
-   'Render complete. <a style="color:#d7b66b" href="'+result.file+'" target="_blank">Open MP4 Preview</a>';
+  const result = await api('/projects/'+activeProjectId+'/render', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle})
+  });
+  $('renderMessage').textContent = 'Export ready: ' + result.variant + ' · ' + result.video_style;
+  $('separateExports').innerHTML =
+   '<a style="color:#d7b66b" href="'+result.file+'" target="_blank" download>Download selected MP4</a>';
  } catch(e) {
   $('renderMessage').textContent = 'Render error: '+e.message;
+ }
+}
+
+async function exportVideoOnly() {
+ $('includeAudio').value = 'false';
+ await renderProject();
+}
+
+async function loadOutputSettings() {
+ if (!activeProjectId) return;
+ try {
+  const s = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings');
+  $('videoStyle').value = s.video_style || 'cinematic';
+  $('includeAudio').value = s.include_audio === false ? 'false' : 'true';
+  $('subtitleLanguage').value = s.subtitle_language || 'same';
+  $('voiceoverLanguage').value = s.voiceover_language || 'same';
+ } catch (e) {
+  $('outputSettingsMessage').textContent = 'Could not load output settings.';
+ }
+}
+
+async function saveOutputSettings(showMessage=true) {
+ if (!activeProjectId) return;
+ const payload = {
+  video_style:$('videoStyle').value,
+  include_audio:$('includeAudio').value === 'true',
+  subtitle_language:$('subtitleLanguage').value.trim() || 'same',
+  voiceover_language:$('voiceoverLanguage').value.trim() || 'same'
+ };
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings', {
+   method:'PUT',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  if (showMessage) $('outputSettingsMessage').textContent = result.language_notice;
+  return result;
+ } catch(e) {
+  $('outputSettingsMessage').textContent = 'Settings error: ' + e.message;
+  throw e;
  }
 }
 
@@ -325,10 +402,14 @@ async function loadAudioTracks() {
     status.textContent = 'Uploaded and ready for MP4 mix.';
     preview.src = tracks[track];
     preview.hidden = false;
+    const download = $(track + 'Download');
+    download.href = tracks[track] + '?download=true';
+    download.hidden = false;
    } else {
     status.textContent = 'No ' + (track === 'music' ? 'background music' : 'voiceover') + ' uploaded.';
     preview.removeAttribute('src');
     preview.hidden = true;
+    $(track + 'Download').hidden = true;
    }
   }
  } catch (e) {
@@ -358,6 +439,9 @@ async function uploadAudioTrack(track) {
   });
   preview.src = result.audio_url;
   preview.hidden = false;
+  const download = $(track + 'Download');
+  download.href = result.audio_url + '?download=true';
+  download.hidden = false;
   status.textContent = 'Uploaded. This track will be included in the next MP4 render.';
  } catch (e) {
   status.textContent = 'Audio upload error: ' + e.message;

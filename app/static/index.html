@@ -90,10 +90,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
  <section class="panel">
   <h2>Production Engine</h2>
   <div class="grid">
-   <div class="agent"><strong>AI Image</strong><span class="muted">Provider connection pending</span></div>
-   <div class="agent"><strong>AI Video</strong><span class="muted">Provider connection pending</span></div>
-   <div class="agent"><strong>AI Voice</strong><span class="muted">Provider connection pending</span></div>
-   <div class="agent"><strong>AI Music</strong><span class="muted">Provider connection pending</span></div>
+   <div class="agent"><strong>AI Image</strong><span class="muted" id="provider_image">Checking provider status...</span></div>
+   <div class="agent"><strong>AI Video</strong><span class="muted" id="provider_video">Checking provider status...</span></div>
+   <div class="agent"><strong>AI Voice</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
+   <div class="agent"><strong>AI Music</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
   </div>
  </section>
  <p class="muted">NEXORA AI STUDIO · Private local workspace · v0.1.0</p>
@@ -117,10 +117,35 @@ async function load() {
   $('agents').innerHTML = Object.values(agents).map(a =>
    `<div class="agent"><strong>${a.name}</strong><span class="muted">${a.role}</span></div>`
   ).join('');
+  await loadProviders();
   await loadProjects();
  } catch(e) {
   $('status').textContent = '● CONNECTION ERROR';
   $('message').textContent = e.message;
+ }
+}
+
+async function loadProviders() {
+ try {
+  const result = await api('/providers');
+  for (const [name, item] of Object.entries(result.capabilities || {})) {
+   const node = $('provider_' + name);
+   if (!node) continue;
+   const provider = item.provider ? ' · ' + item.provider : '';
+   const labels = {
+    disabled: 'Disabled by default (no external requests)',
+    provider_not_selected: 'Choose a supported provider',
+    credential_missing: 'Provider key missing',
+    configured_not_tested: 'Configured · not yet tested',
+    invalid_provider: 'Unsupported provider selection'
+   };
+   node.textContent = (labels[item.status] || item.status) + provider;
+  }
+ } catch (e) {
+  ['image','video','voice','music'].forEach(name => {
+   const node = $('provider_' + name);
+   if (node) node.textContent = 'Status unavailable';
+  });
  }
 }
 

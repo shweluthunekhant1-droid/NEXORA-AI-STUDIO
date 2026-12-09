@@ -67,3 +67,16 @@ The `GET /providers` endpoint and Dashboard show whether a capability is disable
 - `POST /projects/{project_id}/audio/music` uploads a background-music track.
 - `GET /projects/{project_id}/audio-assets/{filename}` serves a validated project audio asset.
 Supported signatures: MP3, WAV, OGG, FLAC, M4A and AAC. Each upload is limited to 25 MB. Voiceover is mixed at normal level and music is ducked to a lower default level. The source files remain project assets. Only upload audio you have permission to use.
+
+## Language, style, and separate export controls
+The Dashboard lets each project save independent subtitle and voiceover language tags (BCP-47-style codes, including custom tags), select a visual treatment, and choose a silent video export or a video with uploaded audio. Each scene has separate editable subtitle and narration text fields, so users can enter their own translated lines independently. The SRT subtitle file and uploaded voiceover/music files can be downloaded separately.
+
+Available visual treatments:
+- Cinematic: gentle Ken Burns-style movement and film colour grading on the supplied stills.
+- Documentary: natural colour.
+- Clean: neutral look.
+- Trailer: stronger contrast and camera movement.
+- Anime: vivid colour treatment only; not AI anime generation.
+- Noir: monochrome contrast.
+
+Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until real translation/TTS models are connected and tested, enter localized subtitle/narration text yourself or upload your own recorded voiceover. The local renderer creates a scene-based MP4, not newly generated cinematic footage.

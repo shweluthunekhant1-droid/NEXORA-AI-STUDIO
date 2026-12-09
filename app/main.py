@@ -297,6 +297,51 @@ def get_scene_asset(project_id: str, filename: str):
     return FileResponse(asset, media_type=media)
 
 
+class OutputSettingsRequest(BaseModel):
+    subtitle_language: str = Field(default="same", min_length=2, max_length=35)
+    voiceover_language: str = Field(default="same", min_length=2, max_length=35)
+    video_style: str = Field(default="cinematic", regex="^(cinematic|documentary|clean|trailer|anime|noir)$")
+    include_audio: bool = True
+
+
+class RenderRequest(BaseModel):
+    include_audio: bool = True
+    video_style: str = Field(default="cinematic", regex="^(cinematic|documentary|clean|trailer|anime|noir)$")
+
+
+@app.put("/projects/{project_id}/output-settings")
+def update_output_settings(project_id: str, request: OutputSettingsRequest):
+    path = project_path(project_id)
+    project = read_project(path)
+    settings = request.dict()
+    for field in ("subtitle_language", "voiceover_language"):
+        value = settings[field].strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{2,35}", value):
+            raise HTTPException(status_code=422, detail=f"Invalid {field} language code")
+        settings[field] = value
+    project["output_settings"] = settings
+    save_project(path, project)
+    return {
+        "status": "saved",
+        "settings": settings,
+        "language_notice": (
+            "Language choices are saved as production targets. Translation and AI voice generation "
+            "are not active until a compatible language provider is connected."
+        )
+    }
+
+
+@app.get("/projects/{project_id}/output-settings")
+def get_output_settings(project_id: str):
+    project = read_project(project_path(project_id))
+    return project.get("output_settings", {
+        "subtitle_language": "same",
+        "voiceover_language": "same",
+        "video_style": "cinematic",
+        "include_audio": True
+    })
+
+
 @app.post("/projects/{project_id}/script/generate")
 def generate_project_script(project_id: str):
     path = project_path(project_id)
@@ -356,12 +401,20 @@ def get_project_workflow(project_id: str):
 
 
 @app.post("/projects/{project_id}/render")
-def create_render(project_id: str):
+def create_render(project_id: str, request: RenderRequest | None = None):
     try:
-        output = render_project(project_id)
+        project = read_project(project_path(project_id))
+        saved = project.get("output_settings") or {}
+        options = request or RenderRequest(
+            include_audio=saved.get("include_audio", True),
+            video_style=saved.get("video_style", "cinematic")
+        )
+        output = render_project(project_id, include_audio=options.include_audio, style=options.video_style)
         return {
             "status": "rendered",
-            "file": f"/renders/{project_id}",
+            "file": f"/renders/{project_id}?variant={'with-audio' if options.include_audio else 'video-only'}",
+            "variant": "with-audio" if options.include_audio else "video-only",
+            "video_style": options.video_style,
             "size_bytes": output.stat().st_size
         }
     except FileNotFoundError as exc:
@@ -371,8 +424,10 @@ def create_render(project_id: str):
 
 
 @app.get("/renders/{project_id}")
-def get_render(project_id: str):
-    output = ROOT / "exports" / f"{uuid.UUID(project_id)}.mp4"
+def get_render(project_id: str, variant: str = "with-audio"):
+    if variant not in {"with-audio", "video-only"}:
+        raise HTTPException(status_code=400, detail="Invalid render variant")
+    output = ROOT / "exports" / f"{uuid.UUID(project_id)}-{variant}.mp4"
     if not output.exists():
         raise HTTPException(status_code=404, detail="Render not found")
     return FileResponse(

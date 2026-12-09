@@ -216,3 +216,62 @@ def render_project(project_id, include_audio=True, style="cinematic"):
         run_ffmpeg(command)
 
     return output
+
+
+
+def render_audio_mix(project_id):
+    safe_id = str(uuid.UUID(project_id))
+    source = PROJECTS / f"{safe_id}.json"
+    if not source.is_file():
+        raise FileNotFoundError("Project not found")
+
+    project = json.loads(source.read_text(encoding="utf-8"))
+    tracks = project.get("audio") or {}
+    resolved = []
+    for track_name in ("voiceover", "music"):
+        audio_ref = tracks.get(track_name)
+        if not isinstance(audio_ref, str):
+            continue
+        match = re.fullmatch(
+            rf"/projects/{re.escape(safe_id)}/audio-assets/"
+            r"([a-f0-9]{32}\.(?:mp3|wav|ogg|flac|m4a|aac))",
+            audio_ref
+        )
+        if not match:
+            continue
+        candidate = ASSETS / safe_id / match.group(1)
+        if candidate.is_file():
+            resolved.append((track_name, candidate))
+
+    if not resolved:
+        raise RuntimeError("Upload a voiceover or music track before exporting audio")
+
+    EXPORTS.mkdir(parents=True, exist_ok=True)
+    output = EXPORTS / f"{safe_id}-audio-mix.m4a"
+    command = ["ffmpeg", "-y"]
+    filters = []
+    labels = []
+    for input_index, (track_name, audio_path) in enumerate(resolved):
+        command.extend(["-i", str(audio_path)])
+        label = f"track{input_index}"
+        volume = "1.0" if track_name == "voiceover" else "0.18"
+        filters.append(
+            f"[{input_index}:a]aresample=async=1:first_pts=0,"
+            f"volume={volume}[{label}]"
+        )
+        labels.append(f"[{label}]")
+
+    filters.append(
+        f"{''.join(labels)}amix=inputs={len(labels)}:duration=longest:"
+        "dropout_transition=2,alimiter=limit=0.95[aout]"
+    )
+    command.extend([
+        "-filter_complex", ";".join(filters),
+        "-map", "[aout]",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-movflags", "+faststart",
+        str(output)
+    ])
+    run_ffmpeg(command)
+    return output

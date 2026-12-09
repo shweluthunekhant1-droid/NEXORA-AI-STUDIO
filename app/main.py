@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
-from app.rendering import render_project
+from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status
 from app.media import AUDIO_TYPES, detect_audio_extension
 
@@ -429,6 +429,39 @@ def create_render(project_id: str, request: RenderRequest | None = None):
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/projects/{project_id}/audio-export")
+def create_audio_export(project_id: str):
+    try:
+        output = render_audio_mix(project_id)
+        return {
+            "status": "rendered",
+            "file": f"/audio-renders/{project_id}",
+            "size_bytes": output.stat().st_size
+        }
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/audio-renders/{project_id}")
+def get_audio_export(project_id: str):
+    try:
+        safe_id = str(uuid.UUID(project_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project ID")
+    output = ROOT / "exports" / f"{safe_id}-audio-mix.m4a"
+    if not output.exists():
+        raise HTTPException(status_code=404, detail="Audio export not found")
+    return FileResponse(
+        output,
+        media_type="audio/mp4",
+        filename=f"NEXORA-{safe_id}-audio-mix.m4a"
+    )
 
 
 @app.get("/renders/{project_id}")

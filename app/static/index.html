@@ -52,12 +52,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <input id="title" required maxlength="100" placeholder="My cinematic film">
    <label>Story / Creative idea</label>
    <textarea id="idea" required maxlength="3000" placeholder="Describe the film you want to create..."></textarea>
-   <label>Language</label>
-   <select id="language">
-    <option value="en">English</option>
-    <option value="my">မြန်မာ</option>
-    <option value="both">English + Burmese</option>
-   </select>
+   <label>Project language code (BCP-47 · any language, e.g. en, my, ja, ko, zh-Hans, ar)</label>
+   <input id="language" value="en" maxlength="35" placeholder="en, my-MM, ja, ko, zh-Hans...">
    <button type="submit">＋ Create Project</button>
   </form>
   <div id="message"></div>
@@ -150,6 +146,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
 <script>
 const $ = id => document.getElementById(id);
 let activeProjectId = null;
+let activeProjectLanguage = 'und';
 
 async function api(path, options={}) {
  const response = await fetch(path, options);
@@ -244,6 +241,7 @@ async function openProject(id) {
  $('details').hidden = false;
  $('projectTitle').textContent = p.title;
  activeProjectId = p.id;
+ activeProjectLanguage = p.language || 'und';
  $('projectIdea').textContent = p.idea;
  $('scenes').innerHTML = p.scenes.map((s,i) =>
   `<div class="scene" data-scene="${s.scene}">
@@ -366,7 +364,7 @@ function updateSubtitleDownloadLink() {
  if (!activeProjectId) return;
  const language = ($('subtitleLanguage').value || 'same').trim();
  $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) +
-  '/subtitles.srt?language=' + encodeURIComponent(language === 'same' ? 'und' : language);
+  '/subtitles.srt?language=' + encodeURIComponent(language === 'same' ? activeProjectLanguage : language);
 }
 
 async function loadOutputSettings() {
@@ -396,6 +394,7 @@ async function saveOutputSettings(showMessage=true) {
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify(payload)
   });
+  updateSubtitleDownloadLink();
   if (showMessage) $('outputSettingsMessage').textContent = result.language_notice;
   return result;
  } catch(e) {

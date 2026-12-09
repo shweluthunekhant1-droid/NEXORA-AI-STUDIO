@@ -3,6 +3,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, Response
@@ -303,7 +304,7 @@ def get_scene_asset(project_id: str, filename: str):
 class OutputSettingsRequest(BaseModel):
     subtitle_language: str = Field(default="same", min_length=2, max_length=35)
     voiceover_language: str = Field(default="same", min_length=2, max_length=35)
-    video_style: str = Field(default="cinematic", regex="^(cinematic|documentary|clean|trailer|anime|noir)$")
+    video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
     include_audio: bool = True
 
 

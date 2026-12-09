@@ -92,8 +92,8 @@ def run_agent_workflow(project: dict, ffmpeg_available: bool = False):
                 "output": f"Reviewed {len(scenes)} scene(s)."
             },
             "script": {
-                "status": "awaiting_generation",
-                "output": "Script and subtitle generation need a connected language model."
+                "status": "draft_available" if project.get("script") else "draft_generator_ready",
+                "output": "Editable scene-derived narration and timed subtitles are available; AI copywriting and translation are not connected."
             },
             "visual": {
                 "status": "provider_required",

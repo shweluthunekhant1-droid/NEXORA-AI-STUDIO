@@ -72,6 +72,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
   <h2 id="projectTitle">Project Details</h2>
   <p id="projectIdea" class="muted"></p>
   <div id="scenes"></div>
+  <div id="workflowPanel" class="agent" style="margin:14px 0">
+   <strong>Agent Workflow & QA</strong>
+   <p class="muted">Run the four-agent readiness check for this project.</p>
+   <button type="button" onclick="runAgentWorkflow()">Run Agent Workflow</button>
+   <div id="workflowMessage" class="muted" style="margin-top:10px">Workflow not checked yet.</div>
+   <pre id="workflowReport"></pre>
+  </div>
   <button onclick="saveScenes()">Save Scene Changes</button>
   <button onclick="renderProject()" class="secondary">Render MP4 Preview</button>
   <div id="renderMessage" class="muted"></div>
@@ -180,6 +187,7 @@ async function openProject(id) {
    </div>`
  ).join('');
  $('generation').textContent = JSON.stringify(p.generation,null,2);
+ await loadWorkflow();
  $('details').scrollIntoView({behavior:'smooth'});
 }
 
@@ -254,6 +262,36 @@ async function renderProject() {
    'Render complete. <a style="color:#d7b66b" href="'+result.file+'" target="_blank">Open MP4 Preview</a>';
  } catch(e) {
   $('renderMessage').textContent = 'Render error: '+e.message;
+ }
+}
+
+
+async function loadWorkflow() {
+ if (!activeProjectId) return;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/workflow');
+  if (result.workflow) {
+   $('workflowMessage').textContent = 'Last workflow check: ' + result.workflow.updated_at;
+   $('workflowReport').textContent = JSON.stringify(result.workflow, null, 2);
+  } else {
+   $('workflowMessage').textContent = 'Workflow not checked yet.';
+   $('workflowReport').textContent = '';
+  }
+ } catch (e) {
+  $('workflowMessage').textContent = 'Workflow load error: ' + e.message;
+ }
+}
+
+async function runAgentWorkflow() {
+ if (!activeProjectId) return;
+ $('workflowMessage').textContent = 'Checking agents and project readiness...';
+ try {
+  await saveScenes();
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/agents/run', {method:'POST'});
+  $('workflowMessage').textContent = 'Workflow check completed.';
+  $('workflowReport').textContent = JSON.stringify(result.workflow, null, 2);
+ } catch (e) {
+  $('workflowMessage').textContent = 'Workflow error: ' + e.message;
  }
 }
 

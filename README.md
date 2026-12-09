@@ -9,6 +9,8 @@ Android/Termux-first multi-agent media production workspace.
 - JPG, PNG, and WebP scene-image upload with an 8 MB limit.
 - Local FFmpeg MP4 rendering and render retrieval.
 - Agent workflow readiness checks with persisted QA reports.
+- Provider capability registry for image, video, voice, and music.
+- Dashboard and API provider status without exposing credentials.
 - Dashboard controls for running and viewing the workflow report.
 
 ## Run locally
@@ -33,3 +35,9 @@ Run `python -m unittest discover -s tests -v`.
 
 ## Safety and privacy
 Keep API keys in environment variables or a local `.env` file. Never commit secrets, uploaded media, project data, or exports. Paid provider usage must remain opt-in.
+
+## External provider configuration
+
+External generation is disabled by default. Copy `.env.example` to a local `.env` file, select only supported providers, and keep credentials in environment variables or deployment secrets. Set `NEXORA_ENABLE_EXTERNAL_PROVIDERS=true` only after reviewing provider pricing and limits.
+
+The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works; model-specific generation adapters and end-to-end provider tests are still required.

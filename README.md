@@ -43,6 +43,7 @@ All draft wording is derived from the user's own scene descriptions and requires
 - `PUT /projects/{project_id}/output-settings` stores subtitle language, voiceover language, video style, and whether the selected render includes audio.
 - `POST /projects/{project_id}/render` accepts `{"include_audio": false, "video_style": "cinematic"}` for a silent MP4 or `include_audio: true` for the uploaded voiceover/music mix.
 - `GET /renders/{project_id}?variant=video-only` downloads the silent MP4; `variant=with-audio` downloads the mixed version.
+- `POST /projects/{project_id}/audio-export` creates a standalone M4A mix; `GET /audio-renders/{project_id}` downloads it.
 - Voiceover and music source files are separately downloadable from their project audio asset URLs with `?download=true`.
 - Each scene has independent `subtitle_text` and `narration_text` fields. Users can write their own translations/captions and voiceover script per scene. SRT export uses the subtitle text; the voiceover script remains separate from subtitle text.
 - Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
@@ -69,7 +70,7 @@ The `GET /providers` endpoint and Dashboard show whether a capability is disable
 Supported signatures: MP3, WAV, OGG, FLAC, M4A and AAC. Each upload is limited to 25 MB. Voiceover is mixed at normal level and music is ducked to a lower default level. The source files remain project assets. Only upload audio you have permission to use.
 
 ## Language, style, and separate export controls
-The Dashboard lets each project save independent subtitle and voiceover language tags (BCP-47-style codes, including custom tags), select a visual treatment, and choose a silent video export or a video with uploaded audio. Each scene has separate editable subtitle and narration text fields, so users can enter their own translated lines independently. The SRT subtitle file and uploaded voiceover/music files can be downloaded separately.
+The Dashboard lets each project save independent subtitle and voiceover language tags (BCP-47-style codes, including custom tags), select a visual treatment, and choose a silent video export or a video with uploaded audio. Each scene has separate editable subtitle and narration text fields, so users can enter their own translated lines independently. The SRT subtitle file and uploaded voiceover/music files can be downloaded separately. The two audio tracks can also be mixed into a standalone M4A without a video.
 
 Available visual treatments:
 - Cinematic: gentle Ken Burns-style movement and film colour grading on the supplied stills.

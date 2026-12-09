@@ -5,10 +5,11 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
+from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project
 from app.providers import provider_status
@@ -239,6 +240,41 @@ def get_scene_asset(project_id: str, filename: str):
     }[filename.rsplit(".", 1)[1]]
 
     return FileResponse(asset, media_type=media)
+
+
+@app.post("/projects/{project_id}/script/generate")
+def generate_project_script(project_id: str):
+    path = project_path(project_id)
+    project = read_project(path)
+    try:
+        script = build_script(project)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    project["script"] = script
+    save_project(path, project)
+    return {"status": "draft_created", "project_id": project_id, "script": script}
+
+
+@app.get("/projects/{project_id}/script")
+def get_project_script(project_id: str):
+    project = read_project(project_path(project_id))
+    script = project.get("script")
+    if not script:
+        return {"status": "not_started", "project_id": project_id, "script": None}
+    return {"status": "draft", "project_id": project_id, "script": script}
+
+
+@app.get("/projects/{project_id}/subtitles.srt")
+def download_project_subtitles(project_id: str):
+    project = read_project(project_path(project_id))
+    script = project.get("script")
+    if not script:
+        raise HTTPException(status_code=404, detail="Generate a script draft first")
+    return Response(
+        content=to_srt(script),
+        media_type="application/x-subrip; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="NEXORA-{project_id}.srt"'}
+    )
 
 
 @app.post("/projects/{project_id}/agents/run")

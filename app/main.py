@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project
+from app.providers import provider_status
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "data" / "projects"
@@ -104,13 +105,19 @@ def get_project(project_id: str):
     return read_project(project_path(project_id))
 
 
+@app.get("/providers")
+def providers():
+    """Return provider readiness without exposing credentials or making requests."""
+    return provider_status()
+
+
 @app.get("/system")
 def system_status():
     return {
         "api": "ready",
         "project_storage": "ready",
         "agent_manager": "ready",
-        "provider_hub": "not_connected",
+        "provider_hub": provider_status(),
         "video_rendering": "ffmpeg_local",
         "image_upload": "ready",
         "ai_generation": "provider_required"

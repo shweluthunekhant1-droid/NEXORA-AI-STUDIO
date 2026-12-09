@@ -72,6 +72,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
   <h2 id="projectTitle">Project Details</h2>
   <p id="projectIdea" class="muted"></p>
   <div id="scenes"></div>
+  <div class="agent" id="audioPanel" style="margin:14px 0">
+   <strong>Audio Tracks</strong>
+   <p class="muted">Add your own voiceover and background music. MP3, WAV, OGG, FLAC, M4A or AAC · Max 25 MB each.</p>
+   <label>Voiceover</label>
+   <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
+   <div id="voiceoverStatus" class="muted">No voiceover uploaded.</div>
+   <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio>
+   <label>Background music</label>
+   <input id="musicFile" type="file" accept="audio/*" onchange="uploadAudioTrack('music')">
+   <div id="musicStatus" class="muted">No background music uploaded.</div>
+   <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio>
+  </div>
   <div id="workflowPanel" class="agent" style="margin:14px 0">
    <strong>Agent Workflow & QA</strong>
    <p class="muted">Run the four-agent readiness check for this project.</p>
@@ -222,6 +234,7 @@ async function openProject(id) {
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
  await loadScriptDraft();
+ await loadAudioTracks();
  $('details').scrollIntoView({behavior:'smooth'});
 }
 
@@ -299,6 +312,57 @@ async function renderProject() {
  }
 }
 
+
+async function loadAudioTracks() {
+ if (!activeProjectId) return;
+ try {
+  const project = await api('/projects/' + encodeURIComponent(activeProjectId));
+  const tracks = project.audio || {};
+  for (const track of ['voiceover','music']) {
+   const status = $(track + 'Status');
+   const preview = $(track + 'Preview');
+   if (tracks[track]) {
+    status.textContent = 'Uploaded and ready for MP4 mix.';
+    preview.src = tracks[track];
+    preview.hidden = false;
+   } else {
+    status.textContent = 'No ' + (track === 'music' ? 'background music' : 'voiceover') + ' uploaded.';
+    preview.removeAttribute('src');
+    preview.hidden = true;
+   }
+  }
+ } catch (e) {
+  $('voiceoverStatus').textContent = 'Audio status unavailable.';
+  $('musicStatus').textContent = 'Audio status unavailable.';
+ }
+}
+
+async function uploadAudioTrack(track) {
+ if (!activeProjectId) return;
+ const input = $(track + 'File');
+ const status = $(track + 'Status');
+ const preview = $(track + 'Preview');
+ const file = input.files && input.files[0];
+ if (!file) return;
+ if (file.size > 25 * 1024 * 1024) {
+  status.textContent = 'Audio file is too large. Maximum size is 25 MB.';
+  input.value = '';
+  return;
+ }
+ status.textContent = 'Uploading audio...';
+ try {
+  const form = new FormData();
+  form.append('file', file);
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/audio/' + track, {
+   method:'POST', body:form
+  });
+  preview.src = result.audio_url;
+  preview.hidden = false;
+  status.textContent = 'Uploaded. This track will be included in the next MP4 render.';
+ } catch (e) {
+  status.textContent = 'Audio upload error: ' + e.message;
+ }
+}
 
 async function loadScriptDraft() {
  if (!activeProjectId) return;

@@ -64,6 +64,20 @@ class IdentityAdapterTests(unittest.TestCase):
             with self.assertRaises(identity.IdentityError):
                 identity.sign_in("user@example.com", "password")
 
+    @patch("app.identity.urlopen")
+    def test_password_update_validates_recovery_token_then_updates(self, mocked):
+        mocked.side_effect = [
+            FakeResponse({"id": "user-123"}),
+            FakeResponse({"id": "user-123"})
+        ]
+        result = identity.update_password("recovery-access-token", "a-new-long-password")
+        self.assertEqual(result["user_id"], "user-123")
+        self.assertEqual(mocked.call_count, 2)
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.get_method(), "PUT")
+        self.assertIn("/auth/v1/user", request.full_url)
+        self.assertEqual(request.get_header("Authorization"), "Bearer recovery-access-token")
+
     def test_request_context_is_scoped(self):
         token = identity.set_current_user("user-123")
         try:

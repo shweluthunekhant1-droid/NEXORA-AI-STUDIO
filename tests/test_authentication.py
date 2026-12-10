@@ -6,7 +6,10 @@ from unittest.mock import patch
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from fastapi.testclient import TestClient
+
 from app.main import (
+    app,
     SessionRequest,
     create_auth_session,
     enforce_api_auth,
@@ -44,6 +47,12 @@ class AuthenticationTests(unittest.TestCase):
             "NEXORA_COOKIE_SECURE": "false",
         }
 
+    def test_root_supports_head_for_host_health_probes(self):
+        with patch.dict(os.environ, {"NEXORA_REQUIRE_AUTH": "true"}, clear=True):
+            with TestClient(app) as client:
+                response = client.head("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
     def test_health_route_remains_public(self):
         async def run():
             request = make_request("/health")

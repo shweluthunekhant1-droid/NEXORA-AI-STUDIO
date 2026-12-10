@@ -73,10 +73,10 @@ class Round3MediaAdapterTests(unittest.TestCase):
                     return FakeResponse({"devices": [{"type": "cuda", "vram_total": 24 * 1024 ** 3}]})
                 if url.endswith("/queue"):
                     return FakeResponse({"queue_running": [["job", 1]], "queue_pending": []})
-                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}})
+                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}}, "UNETLoader": {"input": {"required": {"unet_name": [["wan22.safetensors"], {}]}}}})
         env = {
             "NEXORA_WAN_BASE_URL": "https://worker.example",
-            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}}),
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}, "10": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan22.safetensors"}}}),
             "NEXORA_WAN_PROMPT_NODE_ID": "6",
         }
         with patch.dict(os.environ, env, clear=True), patch("app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient):
@@ -90,7 +90,9 @@ class Round3MediaAdapterTests(unittest.TestCase):
     def test_wan_worker_preflight_does_not_mark_cpu_only_worker_ready(self):
         from app.providers.round3_media_adapters import check_wan_worker
         class FakeResponse:
-            def __init__(self, payload): self.payload = payload
+            def __init__(self, payload):
+                self.payload = payload
+                self.content = json.dumps(payload).encode()
             def raise_for_status(self): return None
             def json(self): return self.payload
         class FakeClient:

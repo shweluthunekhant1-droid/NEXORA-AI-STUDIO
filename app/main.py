@@ -406,7 +406,8 @@ def get_output_settings(project_id: str):
         "subtitle_language": "same",
         "voiceover_language": "same",
         "video_style": "cinematic",
-        "include_audio": True
+        "include_audio": True,
+        "burn_subtitles": False
     })
 
 

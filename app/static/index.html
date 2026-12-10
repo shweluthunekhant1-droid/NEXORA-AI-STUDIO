@@ -1290,7 +1290,8 @@ initializeAuthentication();
    else button.removeAttribute('aria-current');
   });
   if(viewId==='sceneEditor'){
-   empty.hidden=!!window.nexoraActiveProjectId;
+   const editor=document.getElementById('details');
+   empty.hidden=!!(editor && !editor.hidden);
   }
   if(viewId==='aiStatus'){
    const status=views.aiStatus.querySelector('#providerStatusPanel');

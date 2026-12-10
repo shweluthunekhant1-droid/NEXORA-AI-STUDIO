@@ -931,7 +931,7 @@ async def _save_provider_media(project_id: str, capability: str, media_url: str,
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or not (host == "fal.media" or host.endswith(".fal.media")):
         raise RuntimeError("Provider media URL is not from an approved fal media host.")
-    async with httpx.AsyncClient(timeout=90.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=90.0, follow_redirects=False) as client:
         response = await client.get(media_url)
         response.raise_for_status()
         content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
@@ -943,10 +943,15 @@ async def _save_provider_media(project_id: str, capability: str, media_url: str,
         }
         extension = allowed[capability].get(content_type)
         if not extension:
+            url_extension = Path(parsed.path).suffix.lower().lstrip(".")
             guessed = mimetypes.guess_extension(content_type) if content_type else None
-            extension = (guessed or "").lstrip(".")
-            if extension not in set(allowed[capability].values()):
+            candidate = url_extension or (guessed or "").lstrip(".")
+            extension = candidate if candidate in set(allowed[capability].values()) else None
+            if not extension:
                 raise RuntimeError("Provider returned an unsupported media type.")
+            content_type = next(
+                mime for mime, suffix in allowed[capability].items() if suffix == extension
+            )
         limit = MAX_VIDEO_SIZE if capability == "video" else MAX_AUDIO_SIZE if capability in {"voice", "music"} else MAX_IMAGE_SIZE
         data = response.content
         if not data or len(data) > limit:

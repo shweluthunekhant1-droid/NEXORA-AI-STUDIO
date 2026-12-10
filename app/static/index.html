@@ -48,6 +48,17 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
 .render-meta{display:block;margin:6px 0;color:var(--muted);font-size:12px}
 #renderMessage[aria-busy=true]{color:var(--warn)}
 @media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-nav a{flex:1;justify-content:center}.project-tools{display:block}}
+
+/* Section-based Studio navigation: only the selected workspace is shown. */
+.studio-view[hidden]{display:none!important}
+.studio-view{min-width:0}
+.quick-nav{position:sticky;top:68px;z-index:15;padding:9px;margin:12px 0 18px;border:1px solid var(--line);border-radius:15px;background:rgba(8,13,25,.94);backdrop-filter:blur(14px)}
+.quick-nav button{width:auto;min-height:39px;padding:8px 13px;margin:2px;border-radius:10px;background:rgba(101,126,171,.13);border:1px solid var(--line);color:#dce7fb;box-shadow:none}
+.quick-nav button[aria-current="page"]{color:#071522;background:linear-gradient(110deg,var(--mint),var(--cyan));border-color:transparent}
+.view-intro{margin:0 0 12px;color:var(--muted);font-size:13px}
+#sceneEditorEmpty{padding:22px;border:1px dashed rgba(103,232,210,.28);border-radius:14px;background:rgba(8,17,32,.48);color:var(--muted)}
+@media(max-width:650px){.quick-nav{top:60px;gap:5px}.quick-nav button{flex:1;min-width:calc(33% - 8px);font-size:11px;padding:8px 6px}}
+
 </style>
 </head>
 <body>
@@ -1222,5 +1233,79 @@ initializeAuthentication();
 })();
 </script>
 
+<script>
+
+/* Workspace views keep each Studio function in its own section. */
+(function setupStudioWorkspaceViews(){
+ const main=document.querySelector('main');
+ const nav=main && main.querySelector('nav.quick-nav[aria-label="Studio sections"]');
+ if(!main||!nav||document.getElementById('studioViewOverview')) return;
+ const configs=[
+  {id:'overview',label:'Overview',title:'Studio Overview',nodes:['dashboardOverview']},
+  {id:'newProject',label:'New Project',title:'ဇာတ်လမ်းအသစ်',nodes:['createProjectPanel']},
+  {id:'myProjects',label:'My Projects',title:'ကျွန်ုပ်၏ ဇာတ်လမ်းများ',nodes:['projectsPanel']},
+  {id:'sceneEditor',label:'Scene Editor',title:'Scene Editor',nodes:['details']},
+  {id:'aiStatus',label:'AI Status',title:'AI နှင့် Cloud အခြေအနေ',nodes:['studioAiNotice','storageNotice','backupPanel','providerStatusPanel','studioAgentDetails']}
+ ];
+ const views={};
+ const navButtons=[];
+ configs.forEach(config=>{
+  const view=document.createElement('section');
+  view.className='studio-view';
+  view.id='studioView'+config.id[0].toUpperCase()+config.id.slice(1);
+  view.dataset.studioView=config.id;
+  view.hidden=true;
+  const intro=document.createElement('p');
+  intro.className='view-intro';
+  intro.textContent=config.title;
+  view.appendChild(intro);
+  views[config.id]=view;
+  main.insertBefore(view,nav.nextSibling);
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=config.label;
+  button.dataset.view=config.id;
+  button.setAttribute('aria-controls',view.id);
+  button.addEventListener('click',()=>showStudioView(config.id));
+  navButtons.push(button);
+  config.nodes.forEach(nodeId=>{
+   const node=document.getElementById(nodeId);
+   if(node) view.appendChild(node);
+  });
+ });
+ nav.replaceChildren(...navButtons);
+ const warning=[...main.querySelectorAll('div.panel')].find(node=>node.textContent.includes('အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ'));
+ if(warning){warning.id='studioAiNotice';views.aiStatus.insertBefore(warning,views.aiStatus.children[1]||null);}
+ const agentDetails=[...main.querySelectorAll('details.panel')].find(node=>node.querySelector('#agents'));
+ if(agentDetails){agentDetails.id='studioAgentDetails';views.aiStatus.appendChild(agentDetails);}
+ const empty=document.createElement('div');
+ empty.id='sceneEditorEmpty';
+ empty.textContent='Scene Editor ကို အသုံးပြုရန် My Projects မှ ဇာတ်လမ်းတစ်ခုကို ရွေးချယ်ပါ။';
+ views.sceneEditor.insertBefore(empty,views.sceneEditor.children[1]||null);
+ window.showStudioView=function(viewId){
+  if(!views[viewId]) return;
+  Object.entries(views).forEach(([key,node])=>{node.hidden=key!==viewId;});
+  navButtons.forEach(button=>{
+   if(button.dataset.view===viewId) button.setAttribute('aria-current','page');
+   else button.removeAttribute('aria-current');
+  });
+  if(viewId==='sceneEditor'){
+   empty.hidden=!!window.nexoraActiveProjectId;
+  }
+  if(viewId==='aiStatus'){
+   const status=views.aiStatus.querySelector('#providerStatusPanel');
+   if(status) status.open=true;
+  }
+ };
+ const projectList=document.getElementById('projects');
+ if(projectList){
+  projectList.addEventListener('click',event=>{
+   if(event.target.closest('.project')) setTimeout(()=>showStudioView('sceneEditor'),80);
+  });
+ }
+ showStudioView('overview');
+})();
+
+</script>
 </body>
 </html>

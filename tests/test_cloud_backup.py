@@ -10,18 +10,21 @@ class CloudBackupTests(unittest.TestCase):
     def setUp(self):
         self.project_id = str(uuid.uuid4())
         self.filename = "a" * 32 + ".png"
+        self.export_filename = "b" * 32 + ".mp4"
         self.media = b"fake-png-bytes-for-backup"
+        self.export_media = b"fake-mp4-bytes-for-backup"
         self.project = {
             "id": self.project_id,
             "title": "Backup test",
             "scenes": [{"scene": 1, "image": f"/projects/{self.project_id}/assets/{self.filename}"}],
             "audio": {},
+            "render_exports": {"video-only": f"/projects/{self.project_id}/export-assets/{self.export_filename}"},
         }
 
     def _create(self):
         with (
             patch.object(cloud_backup.persistence, "list_projects", return_value=[self.project]),
-            patch.object(cloud_backup.storage, "download_object", return_value=self.media),
+            patch.object(cloud_backup.storage, "download_object", side_effect=[self.media, self.export_media]),
         ):
             return cloud_backup.create_cloud_backup("correct horse battery staple")
 
@@ -35,9 +38,10 @@ class CloudBackupTests(unittest.TestCase):
             patch.object(cloud_backup.storage, "upload_object", side_effect=lambda *args: uploaded.append(args)),
         ):
             result = cloud_backup.restore_cloud_backup(encrypted, "correct horse battery staple")
-        self.assertEqual(result, {"status": "restored", "projects": 1, "media_files": 1})
+        self.assertEqual(result, {"status": "restored", "projects": 1, "media_files": 2})
         self.assertEqual(saved[0]["id"], self.project_id)
-        self.assertEqual(uploaded[0][0:3], (self.project_id, self.filename, self.media))
+        self.assertIn((self.project_id, self.filename, self.media), [item[0:3] for item in uploaded])
+        self.assertIn((self.project_id, self.export_filename, self.export_media), [item[0:3] for item in uploaded])
 
     def test_wrong_passphrase_is_rejected(self):
         encrypted = self._create()

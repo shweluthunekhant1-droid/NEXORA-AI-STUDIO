@@ -9,7 +9,7 @@ from collections import deque
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Request
+from fastapi import FastAPI, HTTPException, UploadFile, File, Request, Form
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
@@ -19,7 +19,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
-from app import persistence, storage
+from app import persistence, storage, cloud_backup
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
@@ -844,5 +844,48 @@ def admin_storage_smoke():
         content={"status": "passed" if ok else "failed", "checks": checks,
                  "temporary_data_removed": checks["cleanup"], "errors": errors[:3]},
     )
+
+
+
+class CloudBackupRequest(BaseModel):
+    passphrase: str = Field(min_length=12, max_length=256)
+
+
+@app.post("/admin/cloud-backup")
+def download_cloud_backup(request: CloudBackupRequest):
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Cloud backup requires server authentication.")
+    if not persistence.supabase_enabled():
+        raise HTTPException(status_code=409, detail="Supabase storage backend is not enabled.")
+    try:
+        encrypted = cloud_backup.create_cloud_backup(request.passphrase)
+    except (cloud_backup.CloudBackupError, persistence.PersistenceError, storage.StorageError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return Response(
+        content=encrypted,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="NEXORA-cloud-backup.nxb"',
+                 "Cache-Control": "no-store"},
+    )
+
+
+@app.post("/admin/cloud-restore")
+async def upload_cloud_restore(
+    passphrase: str = Form(..., min_length=12, max_length=256),
+    file: UploadFile = File(...),
+):
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Cloud restore requires server authentication.")
+    if not persistence.supabase_enabled():
+        raise HTTPException(status_code=409, detail="Supabase storage backend is not enabled.")
+    data = await file.read(cloud_backup.MAX_BACKUP_BYTES + 1)
+    await file.close()
+    if len(data) > cloud_backup.MAX_BACKUP_BYTES:
+        raise HTTPException(status_code=413, detail="Backup exceeds the 256 MiB limit.")
+    try:
+        result = cloud_backup.restore_cloud_backup(data, passphrase)
+    except (cloud_backup.CloudBackupError, persistence.PersistenceError, storage.StorageError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return result
 
 app.include_router(dashboard_router)

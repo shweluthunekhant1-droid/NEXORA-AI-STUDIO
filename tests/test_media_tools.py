@@ -4,7 +4,7 @@ import unittest
 import wave
 from pathlib import Path
 
-from app.media_tools import MediaToolError, convert_image, normalize_audio
+from app.media_tools import MediaToolError, convert_image, normalize_audio, optimize_image_bytes
 
 
 class MediaToolIntegrationTests(unittest.TestCase):
@@ -49,6 +49,24 @@ class MediaToolIntegrationTests(unittest.TestCase):
             source.write_bytes(b"P6\n1 1\n255\n\xff\x00\x00")
             with self.assertRaises(ValueError):
                 convert_image(source, Path(folder) / "result.gif")
+
+    @unittest.skipUnless(shutil.which("magick") or shutil.which("convert"),
+                         "ImageMagick is not installed")
+    def test_upload_image_optimization_preserves_png_format(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "sample.ppm"
+            png = root / "sample.png"
+            source.write_bytes(b"P6\\n2 2\\n255\\n" + bytes([255, 0, 0] * 4))
+            convert_image(source, png, max_dimension=256)
+            optimized = optimize_image_bytes(png.read_bytes(), "png", max_dimension=256)
+            self.assertEqual(optimized[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            self.assertGreater(len(optimized), 40)
+
+    def test_image_optimization_falls_back_when_imagemagick_is_missing(self):
+        payload = b"already-validated-image"
+        with unittest.mock.patch("app.media_tools.shutil.which", return_value=None):
+            self.assertEqual(optimize_image_bytes(payload, "png"), payload)
 
     def test_rejects_non_wav_audio_output(self):
         with tempfile.TemporaryDirectory() as folder:

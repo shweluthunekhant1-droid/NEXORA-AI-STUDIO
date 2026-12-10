@@ -15,6 +15,16 @@ import httpx
 from app.providers.open_source_adapters import OpenSourceAdapterError, _base_url
 
 
+
+def _worker_auth(prefix: str):
+    """Optional HTTP Basic authentication for a protected worker/API-builder endpoint."""
+    username = os.getenv(f"{prefix}_API_USERNAME", "").strip()
+    password = os.getenv(f"{prefix}_API_PASSWORD", "")
+    if bool(username) != bool(password):
+        raise OpenSourceAdapterError(f"{prefix} API username and password must both be configured.")
+    return httpx.BasicAuth(username, password) if username else None
+
+
 def _workflow(env_name: str, node_env: str, prompt: str) -> dict:
     raw = os.getenv(env_name, "").strip()
     node_id = os.getenv(node_env, "").strip()
@@ -43,7 +53,7 @@ async def submit_wan_video(prompt: str) -> str:
     base = _base_url("NEXORA_WAN_BASE_URL")
     graph = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", prompt.strip())
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             response.raise_for_status()
             payload = response.json()
@@ -61,7 +71,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
         raise OpenSourceAdapterError("Invalid Wan job ID.")
     base = _base_url("NEXORA_WAN_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             response = await client.get(f"{base}/history/{prompt_id}")
             response.raise_for_status()
             record = response.json().get(prompt_id)
@@ -116,7 +126,7 @@ async def generate_kokoro_voice(text: str, voice: str | None = None) -> tuple[st
         raise OpenSourceAdapterError("A valid Kokoro voice must be configured by the operator.")
     base = _base_url("NEXORA_KOKORO_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=False, auth=_worker_auth("NEXORA_KOKORO")) as client:
             response = await client.post(
                 f"{base}/v1/audio/speech",
                 json={"model": model, "input": spoken, "voice": selected_voice, "response_format": "wav"},
@@ -149,7 +159,7 @@ async def submit_ace_music(prompt: str, duration_seconds: int = 30) -> str:
         "use_random_seed": True,
     }
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/release_task", json=payload)
             response.raise_for_status()
             result = response.json()
@@ -168,7 +178,7 @@ async def get_ace_music_status(task_id: str) -> dict:
         raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
     base = _base_url("NEXORA_MUSIC_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
             response.raise_for_status()
             result = response.json()
@@ -207,7 +217,7 @@ async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
         raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
     base = _base_url("NEXORA_MUSIC_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
             response.raise_for_status()
             payload = response.json()
@@ -254,7 +264,7 @@ async def check_wan_worker() -> dict:
     base = _base_url("NEXORA_WAN_BASE_URL")
     workflow = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
     try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             stats_response = await client.get(f"{base}/system_stats")
             stats_response.raise_for_status()
             queue_response = await client.get(f"{base}/queue")

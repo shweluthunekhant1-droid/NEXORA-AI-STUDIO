@@ -41,3 +41,31 @@ The Round 4 panel is inserted into the Studio page. The previous paid-provider p
 - Kokoro's published language set does not list Burmese. Do not select it for Burmese narration unless a separately validated compatible voice engine is added.
 - No models are downloaded by this app. No public inference service is presumed free. No paid provider fallback is enabled.
 - This PR adds the integration path and tests. It does not configure a GPU worker or prove live inference; final acceptance requires running the CI suite and a real end-to-end generation test against operator-owned endpoints.
+
+
+## Round 5 — Generation Engine hardening
+
+- Wan worker preflight checks the private ComfyUI endpoint, system statistics, queue response, and server-side workflow structure without submitting a generation job.
+- A GPU device must be visible before the preflight reports preflight_passed. A reachable CPU-only worker is reported as worker_connected_no_gpu.
+- The preflight explicitly reports model_weights_verified=false and video_generation_verified=false; only a real generated and saved clip can verify those stages.
+- Video jobs persist the original prompt, attempt count, poll count, and timestamps. Failed jobs can be retried up to three total submissions.
+- Retry creates a new provider-side ComfyUI job while retaining the project job ID, so the Studio can continue polling the same job record.
+- This round does not install model weights or provision GPU compute. A private, compatible GPU worker remains required for actual Wan generation.
+
+## Challenge 2 — Worker capability preflight
+
+The Wan preflight now calls ComfyUI's read-only `/object_info` catalogue in addition to `/system_stats` and `/queue`. It checks that every configured workflow node class exists and that selected checkpoint/UNet/VAE/CLIP/LoRA model names appear in the worker's advertised choices. Missing nodes, missing model selections, or workflows whose model selections cannot be verified block the preflight and are shown in the Studio UI. This check does not load model weights or execute inference; `video_generation_verified` remains false until a real clip is generated, validated, and saved.
+
+
+## Challenge 3 — Final film production and acceptance
+
+The Studio now has a final-film readiness check and a separate verified-finalize action:
+
+- `GET /projects/{project_id}/render/readiness` checks every scene for an existing, project-owned video or image asset, reports available audio tracks, subtitle coverage, expected duration, and the output mode.
+- `POST /projects/{project_id}/finalize` refuses to finalize while a scene has no valid local visual asset, renders through FFmpeg, and runs ffprobe against the resulting MP4 before returning success.
+- The verification response includes container, video codec, dimensions, duration, file size, and whether an audio stream exists. If a project has valid audio tracks, finalization requires an audio stream in the MP4.
+- The UI exposes “Check Final Film Readiness” and “Render & Verify Final MP4”, and provides the verified MP4 link only after ffprobe succeeds.
+- Output mode is explicit: `ai_video_film` only when every scene has a completed Wan 2.2 clip with recorded Wan provenance; uploaded/unknown-origin clips are not labelled AI-generated. Image-only and mixed projects are labelled as slideshows/mixed media. Still images are never described as AI motion video.
+- Missing visual assets block the finalizer. The older preview export remains available separately.
+
+This is a real MP4 assembly and file-integrity gate, not proof that external AI engines are configured. Wan 2.2, Kokoro, and ACE-Step still require compatible private workers, installed model weights/voice packs, and successful live inference. CI can test mocked orchestration and FFmpeg/ffprobe tooling, but it cannot certify those remote workers without operator-provided endpoints and real output.

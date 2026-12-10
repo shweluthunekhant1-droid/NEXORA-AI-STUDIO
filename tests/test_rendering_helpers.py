@@ -3,10 +3,24 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.rendering import _resolve_font, _subtitle_drawtext_filter, _track_volume
+from app.rendering import (
+    _resolve_font, _subtitle_drawtext_filter, _track_volume, output_dimensions,
+)
 
 
 class RenderingHelperTests(unittest.TestCase):
+    def test_platform_formats_have_expected_dimensions(self):
+        self.assertEqual(output_dimensions("tiktok_reels"), (720, 1280))
+        self.assertEqual(output_dimensions("youtube_shorts"), (720, 1280))
+        self.assertEqual(output_dimensions("youtube_standard"), (1280, 720))
+        self.assertEqual(output_dimensions("facebook_reels"), (720, 1280))
+        self.assertEqual(output_dimensions("facebook_feed_square"), (720, 720))
+        self.assertEqual(output_dimensions("facebook_feed_portrait"), (864, 1080))
+
+    def test_unknown_platform_format_is_rejected(self):
+        with self.assertRaises(ValueError):
+            output_dimensions("unknown")
+
     def test_subtitle_overlay_uses_textfile_and_bottom_safe_area(self):
         result = _subtitle_drawtext_filter(
             "/fonts/myanmar.ttf", "/tmp/subtitle_01.txt"

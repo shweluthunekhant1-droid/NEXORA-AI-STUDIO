@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import uuid
@@ -7,9 +8,10 @@ from pathlib import Path
 from app.media import AUDIO_TYPES
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECTS = ROOT / "data" / "projects"
-ASSETS = ROOT / "data" / "assets"
-EXPORTS = ROOT / "exports"
+DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
+PROJECTS = DATA_DIR / "projects"
+ASSETS = DATA_DIR / "assets"
+EXPORTS = Path(os.environ.get("NEXORA_EXPORTS_DIR", str(DATA_DIR / "exports"))).expanduser()
 
 PALETTES = [
     ("0x101B32", "0xD6B875"),

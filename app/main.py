@@ -71,7 +71,7 @@ def enforce_project_quota(project_id: str, incoming_bytes: int) -> None:
 
 
 def _rate_limit_for_path(path: str) -> tuple[int, str]:
-    if path == "/auth/session":
+    if path.startswith("/auth/"):
         return 10, "auth"
     if path.startswith("/admin/"):
         return 3, "admin"

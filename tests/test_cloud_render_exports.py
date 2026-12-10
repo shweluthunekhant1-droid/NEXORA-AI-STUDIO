@@ -82,5 +82,40 @@ class CloudRenderExportTests(unittest.TestCase):
             download.assert_not_called()
 
 
+    def test_render_download_route_recovers_export_after_server_cache_loss(self):
+        from fastapi.testclient import TestClient
+
+        reference = f"/projects/{self.project_id}/export-assets/{'c' * 32}.mp4"
+        project = {
+            "id": self.project_id,
+            "title": "Cloud export route test",
+            "scenes": [],
+            "render_exports": {"video-only": reference},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            projects = root / "projects"
+            exports = root / "exports"
+            projects.mkdir()
+            exports.mkdir()
+            with (
+                patch.dict("os.environ", {
+                    "NEXORA_AUTH_MODE": "shared_token",
+                    "NEXORA_REQUIRE_AUTH": "false",
+                }, clear=True),
+                patch.object(main, "PROJECTS", projects),
+                patch.object(main, "EXPORTS", exports),
+                patch.object(main.persistence, "supabase_enabled", return_value=True),
+                patch.object(main.persistence, "get_project", return_value=project),
+                patch.object(main.storage, "materialize_project_assets"),
+                patch.object(main.storage, "download_object", return_value=b"recovered-mp4") as download,
+                TestClient(main.app) as client,
+            ):
+                response = client.get(f"/renders/{self.project_id}?variant=video-only")
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.content, b"recovered-mp4")
+            download.assert_called_once_with(self.project_id, "c" * 32 + ".mp4")
+
+
 if __name__ == "__main__":
     unittest.main()

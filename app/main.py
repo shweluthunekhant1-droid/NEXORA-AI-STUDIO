@@ -86,6 +86,13 @@ def _allow_request(key: str, limit: int, now: float | None = None) -> bool:
         stale_keys = [name for name, values in RATE_WINDOWS.items() if not values or values[-1] <= cutoff]
         for name in stale_keys[:5000]:
             RATE_WINDOWS.pop(name, None)
+        if len(RATE_WINDOWS) > 10000:
+            oldest = sorted(
+                RATE_WINDOWS,
+                key=lambda name: RATE_WINDOWS[name][-1] if RATE_WINDOWS[name] else float('-inf')
+            )[:len(RATE_WINDOWS) - 10000]
+            for name in oldest:
+                RATE_WINDOWS.pop(name, None)
     return True
 
 

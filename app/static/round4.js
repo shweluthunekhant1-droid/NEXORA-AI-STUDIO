@@ -1,0 +1,147 @@
+/* NEXORA Round 4 — open-source film pipeline controls. */
+(() => {
+  const state = { videoJob: null, musicJob: null };
+  const el = (tag, attrs = {}, text = "") => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "className") node.className = value;
+      else if (key === "type") node.type = value;
+      else node.setAttribute(key, value);
+    }
+    if (text) node.textContent = text;
+    return node;
+  };
+  const field = (parent, labelText, control) => {
+    parent.appendChild(el("label", {}, labelText));
+    parent.appendChild(control);
+  };
+  const status = (node, message) => { node.textContent = message; };
+  const getProjectId = () => window.activeProjectId || (typeof activeProjectId !== "undefined" ? activeProjectId : null);
+  const apiCall = (...args) => {
+    if (typeof window.api === "function") return window.api(...args);
+    if (typeof api === "function") return api(...args);
+    throw new Error("Studio API client is not available.");
+  };
+  function buildPanel() {
+    if (document.getElementById("round4PipelinePanel")) return;
+    const anchor = document.getElementById("outputSettingsPanel") || document.getElementById("audioPanel");
+    if (!anchor) return;
+    const panel = el("section", {id:"round4PipelinePanel", className:"agent"});
+    panel.style.cssText = "margin:16px 0;padding:18px;border:1px solid rgba(103,232,210,.34);border-radius:15px;background:linear-gradient(145deg,rgba(21,43,55,.9),rgba(15,24,42,.96))";
+    panel.appendChild(el("strong", {}, "ROUND 4 · AI FILM PIPELINE"));
+    panel.appendChild(el("p", {className:"muted"}, "Wan video · Kokoro voice · ACE-Step music · Final MP4. AI engines require your operator-configured private endpoints. No paid provider fallback."));
+    const scene = el("select", {id:"round4Scene"});
+    scene.appendChild(new Option("Choose a scene", ""));
+    const original = document.getElementById("generationScene");
+    if (original) for (const option of original.options) scene.appendChild(new Option(option.text, option.value));
+    field(panel, "Scene for AI video", scene);
+    const videoPrompt = el("textarea", {id:"round4VideoPrompt", maxlength:"3000", placeholder:"Describe the scene motion and camera movement..."});
+    field(panel, "Video prompt", videoPrompt);
+    const videoButton = el("button", {type:"button"}, "Generate AI Video");
+    const videoPoll = el("button", {type:"button", className:"secondary"}, "Check Video Job");
+    videoPoll.disabled = true;
+    panel.append(videoButton, videoPoll);
+    const videoStatus = el("div", {className:"muted", role:"status"}, "No video job started.");
+    panel.appendChild(videoStatus);
+    videoButton.addEventListener("click", async () => {
+      const id = getProjectId(), sceneNumber = Number(scene.value), prompt = videoPrompt.value.trim();
+      if (!id || !sceneNumber || prompt.length < 3) return status(videoStatus, "Project, scene and video prompt are required.");
+      status(videoStatus, "Submitting video job to the private Wan worker...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({scene_number:sceneNumber,prompt})
+        });
+        state.videoJob = result.request_id;
+        videoPoll.disabled = false;
+        status(videoStatus, "Video job queued: " + result.request_id);
+      } catch (error) { status(videoStatus, "Video request failed: " + error.message); }
+    });
+    videoPoll.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id || !state.videoJob) return;
+      status(videoStatus, "Checking Wan video output...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video/" + encodeURIComponent(state.videoJob));
+        if (result.status === "completed") {
+          status(videoStatus, "AI video saved and attached to Scene " + result.scene + ".");
+          videoPoll.disabled = true;
+          if (typeof loadProjects === "function") await loadProjects();
+        } else status(videoStatus, "Video worker status: " + result.status + ". Check again shortly.");
+      } catch (error) { status(videoStatus, "Video status failed: " + error.message); }
+    });
+
+    panel.appendChild(el("hr"));
+    const voiceText = el("textarea", {id:"round4VoiceText", maxlength:"4000", placeholder:"Paste the narration text for the voiceover..."});
+    field(panel, "Voiceover text", voiceText);
+    const voiceId = el("input", {id:"round4VoiceId", maxlength:"80", placeholder:"Installed Kokoro voice ID"});
+    field(panel, "Kokoro voice ID", voiceId);
+    const voiceButton = el("button", {type:"button"}, "Generate Voiceover");
+    panel.appendChild(voiceButton);
+    const voiceStatus = el("div", {className:"muted", role:"status"}, "Kokoro voice pack must be installed on the private endpoint.");
+    panel.appendChild(voiceStatus);
+    voiceButton.addEventListener("click", async () => {
+      const id = getProjectId(), text = voiceText.value.trim(), voice = voiceId.value.trim();
+      if (!id || !text) return status(voiceStatus, "Project and narration text are required.");
+      status(voiceStatus, "Generating voiceover on the private Kokoro endpoint...");
+      try {
+        await apiCall("/projects/" + encodeURIComponent(id) + "/ai/voice", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({text,voice:voice || null})
+        });
+        status(voiceStatus, "Voiceover generated and saved to project audio.");
+        if (typeof loadProjects === "function") await loadProjects();
+      } catch (error) { status(voiceStatus, "Voice generation failed: " + error.message); }
+    });
+
+    panel.appendChild(el("hr"));
+    const musicPrompt = el("textarea", {id:"round4MusicPrompt", maxlength:"2000", placeholder:"Describe an original instrumental soundtrack..."});
+    field(panel, "Original music prompt", musicPrompt);
+    const duration = el("input", {id:"round4MusicDuration", type:"number", min:"10", max:"180", value:"30"});
+    field(panel, "Music duration (10–180 seconds)", duration);
+    const musicButton = el("button", {type:"button"}, "Generate AI Music");
+    const musicPoll = el("button", {type:"button", className:"secondary"}, "Check Music Job");
+    musicPoll.disabled = true;
+    panel.append(musicButton, musicPoll);
+    const musicStatus = el("div", {className:"muted", role:"status"}, "ACE-Step worker must be configured by the operator.");
+    panel.appendChild(musicStatus);
+    musicButton.addEventListener("click", async () => {
+      const id = getProjectId(), prompt = musicPrompt.value.trim(), seconds = Number(duration.value || 30);
+      if (!id || prompt.length < 3 || seconds < 10 || seconds > 180) return status(musicStatus, "Project, prompt and valid duration are required.");
+      status(musicStatus, "Submitting original music job...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/music", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({prompt,duration_seconds:seconds})
+        });
+        state.musicJob = result.request_id;
+        musicPoll.disabled = false;
+        status(musicStatus, "Music job queued: " + result.request_id);
+      } catch (error) { status(musicStatus, "Music request failed: " + error.message); }
+    });
+    musicPoll.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id || !state.musicJob) return;
+      status(musicStatus, "Checking ACE-Step output...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/music/" + encodeURIComponent(state.musicJob));
+        if (result.status === "completed") {
+          status(musicStatus, "Music generated and saved to project audio.");
+          musicPoll.disabled = true;
+          if (typeof loadProjects === "function") await loadProjects();
+        } else status(musicStatus, "Music worker status: " + result.status + ". Check again shortly.");
+      } catch (error) { status(musicStatus, "Music status failed: " + error.message); }
+    });
+
+    panel.appendChild(el("hr"));
+    const subtitle = el("p", {className:"muted"}, "Next: generate or review the script and scene subtitles, then use the Studio's Export Video control below. Existing renderer combines scene clips, voiceover, music and optional burned-in subtitles.");
+    panel.appendChild(subtitle);
+    anchor.parentNode.insertBefore(panel, anchor);
+    const paidPanel = document.getElementById("aiGenerationPanel");
+    if (paidPanel) paidPanel.hidden = true;
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", buildPanel);
+  else buildPanel();
+  const observer = new MutationObserver(buildPanel);
+  observer.observe(document.documentElement, {childList:true,subtree:true});
+})();

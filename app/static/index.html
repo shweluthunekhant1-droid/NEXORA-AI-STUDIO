@@ -34,6 +34,20 @@ summary{color:#dce7fb;font-weight:750;cursor:pointer}details[open]>summary{margi
 main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;letter-spacing:.05em}
 @media(max-width:650px){header{padding:13px 15px}.logo{font-size:16px;letter-spacing:1.3px}.status{font-size:9px;padding:6px 8px}main{padding:13px}.grid,.workflow-grid{grid-template-columns:1fr}.panel{border-radius:15px;padding:16px;margin:13px 0}h1{font-size:26px}h2{font-size:16px}button{width:100%;margin:5px 0}#authPanel button{width:100%}.scene{padding:13px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+.quick-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.quick-nav a{display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(12,24,42,.72);font-size:12px;font-weight:750;text-decoration:none}
+.quick-nav a:hover{border-color:var(--mint);background:rgba(103,232,210,.08)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.metric{min-width:0;padding:14px;border:1px solid var(--line);border-radius:13px;background:rgba(7,16,31,.55)}
+.metric span{display:block;color:var(--muted);font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.06em}
+.metric strong{display:block;margin-top:5px;color:var(--mint);font-size:clamp(15px,2.4vw,21px);overflow-wrap:anywhere}
+.project-tools{display:flex;gap:10px;align-items:center;margin:8px 0}
+.project-tools input{margin:0}
+.download-link{display:inline-flex;align-items:center;padding:10px 13px;margin:6px 8px 6px 0;border:1px solid rgba(103,232,210,.3);border-radius:10px;background:rgba(103,232,210,.09);font-weight:800;text-decoration:none}
+.render-meta{display:block;margin:6px 0;color:var(--muted);font-size:12px}
+#renderMessage[aria-busy=true]{color:var(--warn)}
+@media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-nav a{flex:1;justify-content:center}.project-tools{display:block}}
 </style>
 </head>
 <body>
@@ -74,6 +88,19 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
  </section>
  <h1>NEXORA — ရုပ်ရှင်ဖန်တီးရေး Studio</h1>
  <p class="muted">ဇာတ်လမ်းရေး၊ Scene ပြင်၊ ကိုယ်ပိုင် Media ထည့်ပြီး Video ထုတ်ရန်။ အောက်ပါအဆင့်အတိုင်း လုပ်ဆောင်ပါ။</p>
+ <nav class="quick-nav" aria-label="Studio sections">
+  <a href="#dashboardOverview">Overview</a><a href="#createProjectPanel">New Project</a><a href="#projectsPanel">My Projects</a><a href="#details">Scene Editor</a><a href="#providerStatusPanel">AI Status</a>
+ </nav>
+ <section class="panel" id="dashboardOverview" aria-labelledby="overviewTitle">
+  <h2 id="overviewTitle">Studio Overview</h2>
+  <div class="metrics">
+   <div class="metric"><span>Projects</span><strong id="metricProjects">—</strong></div>
+   <div class="metric"><span>Total Scenes</span><strong id="metricScenes">—</strong></div>
+   <div class="metric"><span>Storage</span><strong id="metricStorage">Checking</strong></div>
+   <div class="metric"><span>AI Providers</span><strong id="metricProviders">Checking</strong></div>
+  </div>
+  <p id="dashboardSummary" class="muted" role="status" aria-live="polite">Connecting to your private studio...</p>
+ </section>
  <div class="panel" style="border-color:#806b3f"><strong style="color:var(--gold)">အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ</strong><p class="muted">AI Image / Video / Voice / Music ကို အလိုအလျောက်ဖန်တီးပေးနိုင်သည့် Provider မချိတ်ဆက်ရသေးပါ။ လက်ရှိမှာ ကိုယ်ပိုင်ပုံ၊ ဗီဒီယို၊ အသံဖိုင်များ Upload လုပ်ပြီး Scene ပြင်ဆင်နိုင်သည်။ MP4 Export သည် Server တွင် FFmpeg ရှိမှ အလုပ်လုပ်မည်။</p></div>
  <div class="panel" id="storageNotice" style="border-color:#8b7445"><strong style="color:var(--gold)" id="storageHeading">Cloud Storage အခြေအနေ စစ်ဆေးနေသည်</strong><p class="muted" id="storageMessage">Database နှင့် Private Media Bucket ချိတ်ဆက်မှုကို စစ်ဆေးနေသည်...</p></div>
 
@@ -83,7 +110,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   <div class="grid" id="agents"></div>
  </details>
 
- <section class="panel">
+ <section class="panel" id="createProjectPanel">
   <h2>၁။ ဇာတ်လမ်းအသစ် စတင်ရန်</h2>
   <form id="projectForm">
    <label>ဇာတ်လမ်းအမည်</label>
@@ -97,8 +124,9 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   <div id="message"></div>
  </section>
 
- <section class="panel">
+ <section class="panel" id="projectsPanel">
   <h2>၂။ ကျွန်ုပ်၏ ဇာတ်လမ်းများ</h2>
+  <div class="project-tools"><input id="projectSearch" type="search" aria-label="Search projects" placeholder="Search your projects..." autocomplete="off"></div>
   <div id="projects" class="muted">ဇာတ်လမ်းများ ဖွင့်နေသည်...</div>
  </section>
 
@@ -190,7 +218,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
     <button type="button" class="secondary" onclick="exportVideoOnly()">Export Video Only</button>
     <button type="button" class="secondary" onclick="exportAudioMix()">Export Audio Only</button>
    </div>
-   <div id="separateExports" style="margin-top:10px"></div>
+   <div id="separateExports" class="render-result" style="margin-top:10px" aria-live="polite"></div>
   </div>
   <div id="workflowPanel" class="agent" style="margin:14px 0">
    <strong>စစ်ဆေးမှုအခြေအနေ (အလိုအလျောက် AI ဖန်တီးမှု မဟုတ်ပါ)</strong>
@@ -212,13 +240,13 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   </div>
   <button onclick="saveScenes()">Scene ပြင်ဆင်ချက် သိမ်းရန်</button>
   <button onclick="renderProject()" class="secondary">MP4 Preview ထုတ်ရန်</button>
-  <div id="renderMessage" class="muted"></div>
+  <div id="renderMessage" class="muted" role="status" aria-live="polite"></div>
   <h2>ဖန်တီးမှုအခြေအနေ</h2>
   <pre id="generation"></pre>
   <button class="secondary" onclick="document.getElementById('details').hidden=true">ပိတ်ရန်</button>
  </section>
 
- <details class="panel">
+ <details class="panel" id="providerStatusPanel">
   <summary>AI Provider အခြေအနေ (နည်းပညာပိုင်း)</summary>
   <div class="grid">
    <div class="agent"><strong>AI ပုံဖန်တီးမှု</strong><span class="muted" id="provider_image">Checking provider status...</span></div>
@@ -227,7 +255,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <div class="agent"><strong>AI သီချင်းဖန်တီးမှု</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
   </div>
  </details>
- <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.0</p>
+ <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.1</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -238,6 +266,11 @@ let activeGenerationJob = null;
 let sessionToken = '';
 let sessionActive = false;
 let accountMode = false;
+let cachedProjects = [];
+let latestHealth = null;
+let latestProviders = null;
+
+$('projectSearch').addEventListener('input', renderProjectList);
 
 async function api(path, options={}) {
  const headers = new Headers(options.headers || {});
@@ -361,7 +394,9 @@ async function load() {
   const [health, agents] = await Promise.all([
    api('/health'), api('/agents')
   ]);
-  $('status').textContent = '● SYSTEM ONLINE';
+  latestHealth = health;
+  $('status').textContent = health.status === 'ok' ? '● SYSTEM ONLINE' : '● SYSTEM DEGRADED';
+  updateDashboardMetrics();
   $('agents').innerHTML = Object.values(agents).map(a =>
    `<div class="agent"><strong>${a.name}</strong><span class="muted">${a.role}</span></div>`
   ).join('');
@@ -376,6 +411,8 @@ async function load() {
 async function loadProviders() {
  try {
   const result = await api('/providers');
+  latestProviders = result;
+  updateDashboardMetrics();
   for (const [name, item] of Object.entries(result.capabilities || {})) {
    const node = $('provider_' + name);
    if (!node) continue;
@@ -398,16 +435,52 @@ async function loadProviders() {
 }
 
 async function loadProjects() {
- const projects = await api('/projects');
- $('projects').innerHTML = projects.length ? projects.map(p =>
-  `<div class="project" data-id="${p.id}">
-   <strong>${escapeHtml(p.title)}</strong>
-   <div class="muted">${escapeHtml(p.status)} · ${p.scenes.length} scenes</div>
+ cachedProjects = await api('/projects');
+ renderProjectList();
+ updateDashboardMetrics();
+}
+
+function renderProjectList() {
+ const query = $('projectSearch').value.trim().toLowerCase();
+ const visible = cachedProjects.filter(p =>
+  !query || String(p.title || '').toLowerCase().includes(query) ||
+  String(p.idea || '').toLowerCase().includes(query)
+ );
+ $('projects').innerHTML = visible.length ? visible.map(p =>
+  `<div class="project" data-id="${escapeHtml(p.id)}">
+   <strong>${escapeHtml(p.title || 'Untitled project')}</strong>
+   <div class="muted">${escapeHtml(p.status || 'draft')} · ${Array.isArray(p.scenes) ? p.scenes.length : 0} scenes</div>
   </div>`
- ).join('') : 'ဇာတ်လမ်း မရှိသေးပါ။';
+ ).join('') : (cachedProjects.length ? 'No projects match your search.' : 'ဇာတ်လမ်း မရှိသေးပါ။');
  document.querySelectorAll('.project').forEach(el =>
   el.addEventListener('click', () => openProject(el.dataset.id))
  );
+}
+
+function updateDashboardMetrics() {
+ const projectCount = cachedProjects.length;
+ const sceneCount = cachedProjects.reduce((total, p) =>
+  total + (Array.isArray(p.scenes) ? p.scenes.length : 0), 0);
+ $('metricProjects').textContent = String(projectCount);
+ $('metricScenes').textContent = String(sceneCount);
+ const cloudConnected = latestHealth && latestHealth.status === 'ok' &&
+  latestHealth.project_storage === 'supabase' &&
+  latestHealth.cloud_database === 'connected' &&
+  latestHealth.private_media_bucket === 'connected';
+ $('metricStorage').textContent = cloudConnected ? 'Cloud connected' :
+  latestHealth && latestHealth.project_storage === 'filesystem' ? 'Local / temporary' :
+  latestHealth ? 'Cloud degraded' : 'Checking';
+ const security = latestProviders && latestProviders.security || {};
+ const configured = Object.values(latestProviders && latestProviders.capabilities || {})
+  .filter(item => item.status === 'configured_not_tested').length;
+ $('metricProviders').textContent = security.external_generation_enabled ?
+  configured + '/4 configured · untested' : 'Disabled · safe';
+ $('dashboardSummary').textContent =
+  projectCount + ' project(s) · ' + sceneCount + ' scene(s). ' +
+  (cloudConnected ? 'Supabase health endpoints respond; run the authenticated storage round-trip before relying on cloud persistence.' :
+   'Cloud persistence is not verified. Render Free local files may be temporary.') +
+  (security.external_generation_enabled ? ' External provider switches are enabled; each paid request still requires explicit confirmation.' :
+   ' Paid AI generation is disabled; no provider request will be submitted.');
 }
 
 function escapeHtml(value) {
@@ -489,6 +562,19 @@ async function startProviderGeneration() {
  const capability = $('generationCapability').value;
  const prompt = $('generationPrompt').value.trim();
  if (!prompt) { $('generationStatus').textContent = 'Enter a prompt first.'; return; }
+ $('generationStatus').textContent = 'Checking provider safety switches...';
+ try {
+  const readiness = await api('/providers');
+  const capabilityStatus = readiness.capabilities && readiness.capabilities[capability];
+  if (!readiness.security || readiness.security.external_generation_enabled !== true ||
+      !capabilityStatus || capabilityStatus.status !== 'configured_not_tested') {
+   $('generationStatus').textContent = 'Not submitted. This capability is not enabled and configured on the server; no paid request was sent.';
+   return;
+  }
+ } catch (e) {
+  $('generationStatus').textContent = 'Not submitted. Provider readiness could not be verified: ' + e.message;
+  return;
+ }
  if (!$('generationPaidConfirm').checked) {
   $('generationStatus').textContent = 'Confirm the possible provider charge before submitting.';
   return;
@@ -676,23 +762,36 @@ async function saveScenes() {
 
 async function renderProject() {
  if (!activeProjectId) return;
- const scenesSaved = await saveScenes();
- if (scenesSaved === false) return;
- await saveOutputSettings(false);
- const includeAudio = $('includeAudio').value === 'true';
- const videoStyle = $('videoStyle').value;
- $('renderMessage').textContent = 'Rendering ' + videoStyle + ' video...';
+ $('renderMessage').setAttribute('aria-busy','true');
+ $('separateExports').replaceChildren();
+ $('renderMessage').textContent = 'Saving scenes and output settings...';
  try {
-  const result = await api('/projects/'+activeProjectId+'/render', {
+  const scenesSaved = await saveScenes();
+  if (scenesSaved === false) throw new Error('Scene changes could not be saved.');
+  await saveOutputSettings(false);
+  const includeAudio = $('includeAudio').value === 'true';
+  const videoStyle = $('videoStyle').value;
+  $('renderMessage').textContent = 'Rendering on the server with FFmpeg. Keep this page open...';
+  const result = await api('/projects/'+encodeURIComponent(activeProjectId)+'/render', {
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle,platform_format:$('platformFormat').value,burn_subtitles:$('burnSubtitles').checked})
   });
-  $('renderMessage').textContent = 'Export ready: ' + result.variant + ' · ' + result.video_style + ' · ' + result.platform_format;
-  $('separateExports').innerHTML =
-   '<a style="color:#d7b66b" href="'+result.file+'" target="_blank" download>Download selected MP4</a>';
+  const link = document.createElement('a');
+  link.className = 'download-link';
+  link.href = result.file;
+  link.download = 'NEXORA-' + activeProjectId + '-' + result.variant + '.mp4';
+  link.textContent = 'Download selected MP4';
+  const meta = document.createElement('span');
+  meta.className = 'render-meta';
+  meta.textContent = result.video_style + ' · ' + result.platform_format + ' · ' +
+   result.variant + ' · ' + (Number(result.size_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+  $('separateExports').replaceChildren(link, meta);
+  $('renderMessage').textContent = 'Render complete. Your MP4 is ready to download.';
  } catch(e) {
-  $('renderMessage').textContent = 'Render error: '+e.message;
+  $('renderMessage').textContent = 'Render failed: ' + e.message;
+ } finally {
+  $('renderMessage').removeAttribute('aria-busy');
  }
 }
 
@@ -973,12 +1072,12 @@ initializeAuthentication();
       && health.cloud_database === "connected"
       && health.private_media_bucket === "connected";
     if (connected) {
-      heading.textContent = "Cloud Storage ချိတ်ဆက်ပြီးပါပြီ";
-      message.textContent = "Supabase Database နှင့် Private Media Bucket နှစ်ခုလုံးကို Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်။ Project များကို Cloud Database တွင် သိမ်းဆည်းပြီး Media များကို Private Bucket တွင် သိမ်းဆည်းနိုင်သည်။";
+      heading.textContent = "Supabase Health Endpoints Connected";
+      message.textContent = "Database နှင့် Private Bucket health endpoints များက တုံ့ပြန်နေသည်။ ဤ health check သည် project/media write-read round-trip ကို မစမ်းသပ်ပါ။ Cloud persistence ကို အားကိုးမီ authenticated storage smoke test နှင့် backup restore စမ်းသပ်မှုများ လိုအပ်သည်။";
       panel.style.borderColor = "#477a55";
     } else {
       heading.textContent = "Cloud Storage ချိတ်ဆက်မှု မပြည့်စုံသေးပါ";
-      message.textContent = "Database သို့မဟုတ် Private Media Bucket အခြေအနေ မအောင်မြင်ပါ။ Cloud သိမ်းဆည်းမှုကို အားမကိုးမီ ပြန်စစ်ပါ။";
+      message.textContent = "Cloud Database သို့မဟုတ် Private Media Bucket မချိတ်ဆက်နိုင်သေးပါ။ လက်ရှိ filesystem storage သည် Render Free တွင် ယာယီသာဖြစ်နိုင်သည်။";
       panel.style.borderColor = "#8b7445";
     }
   } catch (_) {

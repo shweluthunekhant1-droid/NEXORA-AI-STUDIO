@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import uuid
@@ -17,10 +18,13 @@ from app.providers import provider_status
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECTS = ROOT / "data" / "projects"
-ASSETS = ROOT / "data" / "assets"
+DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
+PROJECTS = DATA_DIR / "projects"
+ASSETS = DATA_DIR / "assets"
+EXPORTS = Path(os.environ.get("NEXORA_EXPORTS_DIR", str(DATA_DIR / "exports"))).expanduser()
 PROJECTS.mkdir(parents=True, exist_ok=True)
 ASSETS.mkdir(parents=True, exist_ok=True)
+EXPORTS.mkdir(parents=True, exist_ok=True)
 
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
@@ -526,7 +530,7 @@ def get_audio_export(project_id: str):
         safe_id = str(uuid.UUID(project_id))
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid project ID")
-    output = ROOT / "exports" / f"{safe_id}-audio-mix.m4a"
+    output = EXPORTS / f"{safe_id}-audio-mix.m4a"
     if not output.exists():
         raise HTTPException(status_code=404, detail="Audio export not found")
     return FileResponse(
@@ -540,7 +544,7 @@ def get_audio_export(project_id: str):
 def get_render(project_id: str, variant: str = "with-audio"):
     if variant not in {"with-audio", "video-only"}:
         raise HTTPException(status_code=400, detail="Invalid render variant")
-    output = ROOT / "exports" / f"{uuid.UUID(project_id)}-{variant}.mp4"
+    output = EXPORTS / f"{uuid.UUID(project_id)}-{variant}.mp4"
     if not output.exists():
         raise HTTPException(status_code=404, detail="Render not found")
     return FileResponse(

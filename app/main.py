@@ -593,6 +593,7 @@ def get_output_settings(project_id: str):
         "subtitle_language": "same",
         "voiceover_language": "same",
         "video_style": "cinematic",
+        "platform_format": "youtube_standard",
         "include_audio": True,
         "burn_subtitles": False
     })

@@ -172,4 +172,3 @@ def run_agent_workflow(project: dict, ffmpeg_available: bool = False):
         },
         "next_action": "Upload or connect visual media, then export the video." if render_ready else "Fix the listed warnings before rendering."
     }
-}

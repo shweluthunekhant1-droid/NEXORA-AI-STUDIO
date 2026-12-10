@@ -104,6 +104,7 @@ def build_render_readiness(project_id, project, include_audio=True):
     scenes = project.get("scenes") if isinstance(project, dict) else None
     scenes = scenes if isinstance(scenes, list) else []
     video_count = 0
+    ai_video_count = 0
     image_count = 0
     missing_scenes = []
     subtitle_count = 0
@@ -134,6 +135,8 @@ def build_render_readiness(project_id, project, include_audio=True):
         )
         if video_match and (ASSETS / safe_id / video_match.group(1)).is_file():
             video_count += 1
+            if scene.get("video_source") == "wan2.2":
+                ai_video_count += 1
             continue
 
         image_ref = scene.get("image")
@@ -166,8 +169,10 @@ def build_render_readiness(project_id, project, include_audio=True):
     else:
         status = "ready"
 
-    if video_count == len(scenes) and scenes:
+    if ai_video_count == len(scenes) and scenes:
         output_mode = "ai_video_film"
+    elif video_count == len(scenes) and scenes:
+        output_mode = "video_film"
     elif video_count and image_count:
         output_mode = "mixed_video_and_image_slideshow"
     elif video_count:
@@ -180,6 +185,8 @@ def build_render_readiness(project_id, project, include_audio=True):
     warnings = []
     if status == "ready" and image_count:
         warnings.append("Some scenes use still images; those sections will be animated as a slideshow, not generated motion video.")
+    if status == "ready" and video_count and ai_video_count < video_count:
+        warnings.append("Some video clips are uploaded or have unknown origin; they are not counted as Wan-generated AI video.")
     if status == "ready" and not audio_tracks and include_audio:
         warnings.append("No valid project voiceover or music track was found; the MP4 will have no audio track.")
     if status == "ready" and subtitle_count < len(scenes):
@@ -189,6 +196,7 @@ def build_render_readiness(project_id, project, include_audio=True):
         "can_render": status == "ready",
         "scene_count": len(scenes),
         "video_scene_count": video_count,
+        "ai_video_scene_count": ai_video_count,
         "image_scene_count": image_count,
         "missing_scene_numbers": sorted(set(missing_scenes)),
         "subtitle_scene_count": subtitle_count,

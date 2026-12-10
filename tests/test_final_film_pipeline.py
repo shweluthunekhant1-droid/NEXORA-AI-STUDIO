@@ -14,16 +14,16 @@ class FinalFilmPipelineTests(unittest.TestCase):
         project_id = str(uuid.uuid4())
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            video = root / "scene-video.mp4"
-            video.write_bytes(b"video")
+            assets_dir = root / project_id
+            assets_dir.mkdir(parents=True, exist_ok=True)
             project = {
                 "scenes": [
                     {"scene": 1, "duration_seconds": 8, "video": f"/projects/{project_id}/video-assets/{'a' * 32}.mp4", "subtitle_text": "One"},
                     {"scene": 2, "duration_seconds": 6, "video": f"/projects/{project_id}/video-assets/{'b' * 32}.mp4", "subtitle_text": "Two"},
                 ]
             }
-            (root / f"{'a' * 32}.mp4").write_bytes(b"video")
-            (root / f"{'b' * 32}.mp4").write_bytes(b"video")
+            (assets_dir / f"{'a' * 32}.mp4").write_bytes(b"video")
+            (assets_dir / f"{'b' * 32}.mp4").write_bytes(b"video")
             with patch("app.rendering.ASSETS", root):
                 result = build_render_readiness(project_id, project, include_audio=False)
         self.assertTrue(result["can_render"])
@@ -35,7 +35,9 @@ class FinalFilmPipelineTests(unittest.TestCase):
         project_id = str(uuid.uuid4())
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / f"{'c' * 32}.png").write_bytes(b"png")
+            assets_dir = root / project_id
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            (assets_dir / f"{'c' * 32}.png").write_bytes(b"png")
             project = {
                 "scenes": [
                     {"scene": 1, "image": f"/projects/{project_id}/assets/{'c' * 32}.png", "visual": "Scene text"}

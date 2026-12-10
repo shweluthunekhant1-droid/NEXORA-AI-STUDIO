@@ -1,0 +1,186 @@
+"""Round 3 self-hosted video, voice and music adapters.
+
+All endpoints are operator-owned. No public hosted inference, paid fallback,
+model downloads, or client-supplied workflow JSON is used.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from urllib.parse import urlparse
+
+import httpx
+
+from app.providers.open_source_adapters import OpenSourceAdapterError, _base_url
+
+
+def _workflow(env_name: str, node_env: str, prompt: str) -> dict:
+    raw = os.getenv(env_name, "").strip()
+    node_id = os.getenv(node_env, "").strip()
+    if not raw or not node_id:
+        raise OpenSourceAdapterError(f"{env_name} and {node_env} must be configured by the server operator.")
+    try:
+        graph = json.loads(raw)
+    except ValueError as exc:
+        raise OpenSourceAdapterError(f"{env_name} is not valid JSON.") from exc
+    if not isinstance(graph, dict) or not 1 <= len(graph) <= 500:
+        raise OpenSourceAdapterError("Configured workflow must contain between 1 and 500 nodes.")
+    node = graph.get(node_id)
+    if not isinstance(node, dict) or node.get("class_type") != "CLIPTextEncode":
+        raise OpenSourceAdapterError("Workflow prompt node must be an approved CLIPTextEncode node.")
+    inputs = node.get("inputs")
+    if not isinstance(inputs, dict) or "text" not in inputs:
+        raise OpenSourceAdapterError("Workflow prompt node has no text input.")
+    node["inputs"]["text"] = prompt
+    return graph
+
+
+async def submit_wan_video(prompt: str) -> str:
+    """Queue a Wan workflow on an operator-managed ComfyUI instance."""
+    if not 3 <= len(prompt.strip()) <= 3000:
+        raise OpenSourceAdapterError("Video prompt must contain 3 to 3000 characters.")
+    base = _base_url("NEXORA_WAN_BASE_URL")
+    graph = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", prompt.strip())
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            response = await client.post(f"{base}/prompt", json={"prompt": graph})
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("Wan video job could not be submitted to ComfyUI.") from exc
+    prompt_id = str(payload.get("prompt_id") or "")
+    if not re.fullmatch(r"[A-Fa-f0-9-]{16,80}", prompt_id) or payload.get("node_errors"):
+        raise OpenSourceAdapterError("ComfyUI did not accept the Wan video workflow.")
+    return prompt_id
+
+
+async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
+    """Return the first completed MP4/WebM output, with strict size/signature checks."""
+    if not re.fullmatch(r"[A-Fa-f0-9-]{16,80}", str(prompt_id)):
+        raise OpenSourceAdapterError("Invalid Wan job ID.")
+    base = _base_url("NEXORA_WAN_BASE_URL")
+    try:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            response = await client.get(f"{base}/history/{prompt_id}")
+            response.raise_for_status()
+            record = response.json().get(prompt_id)
+            if not isinstance(record, dict):
+                return None
+            if (record.get("status") or {}).get("status_str") == "error":
+                raise OpenSourceAdapterError("Wan video workflow failed. Check the model and workflow.")
+            media = None
+            for output in (record.get("outputs") or {}).values():
+                if not isinstance(output, dict):
+                    continue
+                candidates = output.get("videos") or output.get("gifs") or []
+                if candidates and isinstance(candidates[0], dict):
+                    media = candidates[0]
+                    break
+            if not media:
+                return None
+            filename = str(media.get("filename") or "")
+            subfolder = str(media.get("subfolder") or "")
+            kind = str(media.get("type") or "output")
+            if (not filename or len(filename) > 255 or "/" in filename or "\\\\" in filename
+                    or kind not in {"output", "temp"} or ".." in subfolder or subfolder.startswith("/")):
+                raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
+            file_response = await client.get(
+                f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": kind}
+            )
+            file_response.raise_for_status()
+            data = file_response.content
+    except OpenSourceAdapterError:
+        raise
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("Could not retrieve the Wan video output.") from exc
+    if not data or len(data) > 100 * 1024 * 1024:
+        raise OpenSourceAdapterError("Generated video is empty or exceeds the 100 MB limit.")
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        return "mp4", data
+    if data.startswith(b"\x1aE\xdf\xa3"):
+        return "webm", data
+    raise OpenSourceAdapterError("Wan output is not a supported MP4 or WebM video.")
+
+
+async def generate_kokoro_voice(text: str, voice: str | None = None) -> tuple[str, bytes]:
+    """Generate speech through a self-hosted OpenAI-compatible Kokoro endpoint."""
+    spoken = text.strip()
+    if not 1 <= len(spoken) <= 4000:
+        raise OpenSourceAdapterError("Voice text must contain 1 to 4000 characters.")
+    model = os.getenv("NEXORA_KOKORO_MODEL", "kokoro").strip()
+    selected_voice = (voice or os.getenv("NEXORA_KOKORO_DEFAULT_VOICE", "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", model):
+        raise OpenSourceAdapterError("NEXORA_KOKORO_MODEL is invalid.")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", selected_voice):
+        raise OpenSourceAdapterError("A valid Kokoro voice must be configured by the operator.")
+    base = _base_url("NEXORA_KOKORO_BASE_URL")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=False) as client:
+            response = await client.post(
+                f"{base}/v1/audio/speech",
+                json={"model": model, "input": spoken, "voice": selected_voice, "response_format": "wav"},
+            )
+            response.raise_for_status()
+            data = response.content
+    except httpx.HTTPError as exc:
+        raise OpenSourceAdapterError("Kokoro voice generation failed. Check the private endpoint and installed voice pack.") from exc
+    if not data or len(data) > 25 * 1024 * 1024:
+        raise OpenSourceAdapterError("Generated voice is empty or exceeds the 25 MB limit.")
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return "wav", data
+    raise OpenSourceAdapterError("Kokoro endpoint did not return a valid WAV audio file.")
+
+
+async def submit_ace_music(prompt: str, duration_seconds: int = 30) -> str:
+    """Submit an original text-to-music task to an operator-hosted ACE-Step API."""
+    description = prompt.strip()
+    if not 3 <= len(description) <= 2000:
+        raise OpenSourceAdapterError("Music prompt must contain 3 to 2000 characters.")
+    if not 10 <= int(duration_seconds) <= 180:
+        raise OpenSourceAdapterError("Music duration must be between 10 and 180 seconds.")
+    base = _base_url("NEXORA_MUSIC_BASE_URL")
+    payload = {
+        "prompt": description,
+        "task_type": "text2music",
+        "audio_duration": int(duration_seconds),
+        "thinking": False,
+        "batch_size": 1,
+        "use_random_seed": True,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            response = await client.post(f"{base}/release_task", json=payload)
+            response.raise_for_status()
+            result = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("ACE-Step music task could not be submitted.") from exc
+    data = result.get("data") if isinstance(result, dict) else None
+    task_id = str((data or {}).get("task_id") or "") if isinstance(data, dict) else ""
+    if not task_id or len(task_id) > 128 or not re.fullmatch(r"[A-Za-z0-9_-]+", task_id):
+        raise OpenSourceAdapterError("ACE-Step did not return a valid task ID.")
+    return task_id
+
+
+async def get_ace_music_status(task_id: str) -> dict:
+    """Poll ACE-Step task metadata without trusting or fetching arbitrary file URLs."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(task_id)):
+        raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
+    base = _base_url("NEXORA_MUSIC_BASE_URL")
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
+            response.raise_for_status()
+            result = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("Could not check ACE-Step task status.") from exc
+    data = result.get("data") if isinstance(result, dict) else None
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        return {"status": "queued"}
+    item = data[0]
+    status = item.get("status")
+    if status in (1, "1", "succeeded", "success"):
+        return {"status": "completed"}
+    if status in (2, "2", "failed", "error"):
+        return {"status": "failed"}
+    return {"status": "processing"}

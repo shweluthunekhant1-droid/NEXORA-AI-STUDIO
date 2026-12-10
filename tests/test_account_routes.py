@@ -109,6 +109,60 @@ class SupabaseAccountRouteTests(unittest.TestCase):
             create_auth_session(SessionRequest(token="x" * 48), response)
         self.assertEqual(caught.exception.status_code, 404)
 
+    @patch("app.main.identity.validate_access_token", return_value="owner-user")
+    @patch("app.main.read_project", side_effect=HTTPException(status_code=404, detail="Project not found"))
+    def test_project_routes_all_require_an_owned_project(self, read_project, validate):
+        import uuid
+        project_id = str(uuid.uuid4())
+        self.client.cookies.set("nexora_access", "access-token")
+        cases = [
+            ("PUT", f"/projects/{project_id}/scenes", {"json": {"scenes": []}}),
+            ("POST", f"/projects/{project_id}/scenes/1/image", {"files": {"file": ("x.png", b"image")}}),
+            ("POST", f"/projects/{project_id}/scenes/1/video", {"files": {"file": ("x.mp4", b"video")}}),
+            ("GET", f"/projects/{project_id}/video-assets/" + "a" * 32 + ".mp4", {}),
+            ("POST", f"/projects/{project_id}/audio/music", {"files": {"file": ("x.mp3", b"audio")}}),
+            ("GET", f"/projects/{project_id}/audio-assets/" + "a" * 32 + ".mp3", {}),
+            ("GET", f"/projects/{project_id}/assets/" + "a" * 32 + ".png", {}),
+            ("PUT", f"/projects/{project_id}/output-settings", {"json": {}}),
+            ("GET", f"/projects/{project_id}/output-settings", {}),
+            ("POST", f"/projects/{project_id}/script/generate", {}),
+            ("GET", f"/projects/{project_id}/script", {}),
+            ("GET", f"/projects/{project_id}/subtitles.srt", {}),
+            ("POST", f"/projects/{project_id}/agents/run", {}),
+            ("GET", f"/projects/{project_id}/workflow", {}),
+            ("POST", f"/projects/{project_id}/render", {}),
+            ("POST", f"/projects/{project_id}/audio-export", {}),
+            ("GET", f"/audio-renders/{project_id}", {}),
+            ("GET", f"/renders/{project_id}", {}),
+        ]
+        with patch("app.main.fal_queue.paid_generation_enabled", return_value=True):
+            cases.extend([
+                ("POST", f"/projects/{project_id}/generation/image", {
+                    "json": {"prompt": "test", "confirm_paid_generation": True}
+                }),
+                ("GET", f"/projects/{project_id}/generation/image/abcdefgh", {}),
+            ])
+            for method, url, kwargs in cases:
+                with self.subTest(method=method, url=url):
+                    read_project.reset_mock()
+                    response = self.client.request(method, url, **kwargs)
+                    self.assertEqual(response.status_code, 404, response.text)
+                    read_project.assert_called_once()
+
+    @patch("app.main.identity.validate_access_token", return_value="owner-user")
+    @patch("app.main.persistence.list_projects", return_value=[])
+    def test_project_list_runs_inside_authenticated_owner_context(self, list_projects, validate):
+        from app import identity
+        self.client.cookies.set("nexora_access", "access-token")
+        captured = []
+        def inspect_owner():
+            captured.append(identity.current_user_id())
+            return []
+        list_projects.side_effect = inspect_owner
+        response = self.client.get("/projects")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(captured, ["owner-user"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,8 +45,6 @@ def main():
         "details", "scenes", "renderMessage", "separateExports",
         "generationStatus", "generationCapability", "generationScene", "generationPaidConfirm",
         "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
-        "studioViewOverview", "studioViewNewProject", "studioViewMyProjects",
-        "studioViewSceneEditor", "studioViewAiStatus",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -72,7 +70,9 @@ def main():
         raise SystemExit("FAIL: provider generation recovery UI is incomplete: " +
                          ", ".join(missing_generation))
 
-    required_navigation = ("setupStudioWorkspaceViews", "showStudioView", "aria-current", "studioAiNotice")
+    required_navigation = ("setupStudioWorkspaceViews", "showStudioView", "aria-current", "studioAiNotice",
+                           "studioViewOverview", "studioViewNewProject", "studioViewMyProjects",
+                           "studioViewSceneEditor", "studioViewAiStatus")
     missing_navigation = [marker for marker in required_navigation if marker not in source]
     if missing_navigation:
         raise SystemExit("FAIL: section-based Studio navigation is incomplete: " + ", ".join(missing_navigation))

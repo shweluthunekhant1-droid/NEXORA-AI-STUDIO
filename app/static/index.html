@@ -35,6 +35,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
 .workflow-warnings{color:#f0c978;font-size:13px;padding-left:20px}
 @media(max-width:600px){.workflow-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:14px}}
+body:not(.authenticated) main > :not(#authPanel){display:none}
+body.authenticated #authPanel{display:none}
 </style>
 </head>
 <body>
@@ -204,6 +206,7 @@ $('authForm').addEventListener('submit', async e => {
  try {
   await api('/auth/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
   sessionToken = token;
+  document.body.classList.add('authenticated');
   $('authToken').value = '';
   $('authMessage').textContent = 'Studio unlocked for this browser session.';
   await load();
@@ -214,7 +217,8 @@ $('authForm').addEventListener('submit', async e => {
 $('signOutButton').addEventListener('click', async () => {
  try { await api('/auth/session', {method:'DELETE'}); } catch (_) {}
  sessionToken = '';
- $('authMessage').textContent = 'Signed out. Refresh the page to lock the studio.';
+ document.body.classList.remove('authenticated');
+ $('authMessage').textContent = 'Signed out. Studio is locked.';
  $('details').hidden = true;
  $('projects').textContent = 'Sign in to view projects.';
 });

@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXORA AI STUDIO</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#131c2f;--line:rgba(151,177,220,.16);--text:#f4f7ff;--muted:#9eacc5;--mint:#67e8d2;--cyan:#62b8ff;--violet:#a78bfa;--good:#83e0ad;--warn:#ffd27c;--shadow:0 18px 50px rgba(0,0,0,.28)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;color:var(--text);background:radial-gradient(ellipse at 8% -8%,rgba(74,119,214,.22),transparent 34rem),radial-gradient(ellipse at 96% 12%,rgba(122,83,207,.16),transparent 30rem),linear-gradient(160deg,#090d18,#0b1221 52%,#0b1020);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.6}
+header{position:sticky;top:0;z-index:20;padding:15px clamp(16px,4vw,42px);display:flex;align-items:center;justify-content:space-between;gap:14px;background:rgba(8,13,25,.84);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.logo{font-size:19px;font-weight:900;letter-spacing:2px;color:var(--mint)}.logo span{color:#f7f8ff!important}
+.status{padding:7px 11px;border-radius:999px;border:1px solid rgba(131,224,173,.22);background:rgba(58,132,105,.12);color:var(--good);font-size:11px;font-weight:750;letter-spacing:.07em}
+main{width:min(1080px,100%);margin:0 auto;padding:clamp(16px,3.2vw,34px)}
+h1{font-size:clamp(25px,4vw,36px);line-height:1.2;letter-spacing:-.035em;margin:12px 0 9px}h2{font-size:18px;line-height:1.35;margin:0 0 14px;color:#f2f5ff}h2:before{content:"";display:inline-block;width:4px;height:17px;border-radius:9px;margin:0 10px -3px 0;background:linear-gradient(180deg,var(--mint),var(--cyan))}
+p{margin-top:7px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.panel{position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(24,36,59,.94),rgba(15,24,42,.96));border:1px solid var(--line);border-radius:19px;padding:clamp(16px,2.5vw,23px);margin:17px 0;box-shadow:var(--shadow)}.panel:focus-within{border-color:rgba(103,232,210,.34)}
+.agent{padding:16px;border:1px solid rgba(151,177,220,.14);border-radius:14px;background:linear-gradient(145deg,rgba(25,39,64,.78),rgba(14,23,40,.9))}.agent strong{display:block;color:var(--mint);font-size:14px;margin-bottom:7px}
+label{display:block;color:#d5def0;font-size:12px;font-weight:700;margin:12px 0 4px}
+input,textarea,select{display:block;width:100%;min-height:46px;padding:12px 14px;margin:6px 0 13px;background:#0a1324;border:1px solid rgba(151,177,220,.2);border-radius:11px;color:var(--text);font:inherit;font-size:14px;outline:none;transition:border-color .18s,box-shadow .18s}
+input::placeholder,textarea::placeholder{color:#6f7f9b}input:focus,textarea:focus,select:focus{border-color:var(--mint);background:#0c192b;box-shadow:0 0 0 3px rgba(103,232,210,.11)}input[type=file]{padding:9px;background:rgba(8,16,30,.72);font-size:12px}input[type=checkbox]{accent-color:var(--mint)}textarea{min-height:100px;resize:vertical;line-height:1.65}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:11px 17px;margin:5px 5px 5px 0;border:1px solid transparent;border-radius:11px;background:linear-gradient(110deg,#67e8d2,#62b8ff 62%,#a78bfa);color:#081322;font:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(72,174,201,.16);transition:transform .16s,filter .16s,box-shadow .16s}
+button:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 11px 25px rgba(72,174,201,.22)}button:active{transform:translateY(0)}button:focus-visible{outline:3px solid rgba(103,232,210,.45);outline-offset:3px}
+button.secondary{color:#e8efff;background:rgba(101,126,171,.14);border-color:rgba(151,177,220,.2);box-shadow:none}button.secondary:hover{background:rgba(101,126,171,.24);border-color:rgba(103,184,255,.4)}
+.project{padding:15px 16px;margin:10px 0;border:1px solid rgba(151,177,220,.16);border-radius:13px;background:rgba(8,17,32,.58);cursor:pointer;transition:border-color .18s,transform .18s,background .18s}.project:hover{border-color:var(--mint);background:rgba(31,57,75,.48);transform:translateY(-2px)}.project strong{color:#f2f6ff}
+.scene{border:1px solid rgba(103,232,210,.2);border-left:4px solid var(--mint);border-radius:14px;padding:16px;margin:14px 0;background:linear-gradient(135deg,rgba(18,42,57,.55),rgba(14,24,42,.88))}
+#message,#authMessage{margin:11px 0;color:var(--good);font-size:13px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd8ef;font-size:12px;padding:13px;border:1px solid rgba(151,177,220,.13);border-radius:11px;background:rgba(5,12,24,.58)}
+.workflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}.workflow-card{background:rgba(8,17,32,.66);border:1px solid var(--line);border-radius:12px;padding:14px}.workflow-card strong{display:block;color:var(--cyan);margin-bottom:6px}.workflow-state{font-size:11px;color:var(--good);text-transform:uppercase;letter-spacing:.07em;font-weight:800}.workflow-warnings{color:var(--warn);font-size:13px;padding-left:20px}
+summary{color:#dce7fb;font-weight:750;cursor:pointer}details[open]>summary{margin-bottom:12px;color:var(--mint)}audio,video{max-width:100%;border-radius:12px}a{color:var(--mint);text-underline-offset:3px}
+#storageNotice{border-color:rgba(103,232,210,.26)!important;background:linear-gradient(110deg,rgba(24,66,70,.38),rgba(20,34,58,.9))}#storageHeading{color:var(--mint)!important}
+#authPanel{max-width:560px;margin:clamp(32px,8vh,80px) auto;padding:clamp(22px,4vw,34px);border-color:rgba(103,232,210,.26)}#authPanel h2{font-size:22px}#authPanel h2:before{display:none}#authPanel:before{content:"N";position:absolute;right:22px;top:8px;font-size:88px;line-height:1;font-weight:950;color:rgba(103,232,210,.055);pointer-events:none}
+#details[hidden]{display:none}body:not(.authenticated) main > :not(#authPanel){display:none}body.authenticated #authPanel{display:none}
+main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;letter-spacing:.05em}
+@media(max-width:650px){header{padding:13px 15px}.logo{font-size:16px;letter-spacing:1.3px}.status{font-size:9px;padding:6px 8px}main{padding:13px}.grid,.workflow-grid{grid-template-columns:1fr}.panel{border-radius:15px;padding:16px;margin:13px 0}h1{font-size:26px}h2{font-size:16px}button{width:100%;margin:5px 0}#authPanel button{width:100%}.scene{padding:13px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+.quick-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.quick-nav a{display:inline-flex;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(12,24,42,.72);font-size:12px;font-weight:750;text-decoration:none}
+.quick-nav a:hover{border-color:var(--mint);background:rgba(103,232,210,.08)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.metric{min-width:0;padding:14px;border:1px solid var(--line);border-radius:13px;background:rgba(7,16,31,.55)}
+.metric span{display:block;color:var(--muted);font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.06em}
+.metric strong{display:block;margin-top:5px;color:var(--mint);font-size:clamp(15px,2.4vw,21px);overflow-wrap:anywhere}
+.project-tools{display:flex;gap:10px;align-items:center;margin:8px 0}
+.project-tools input{margin:0}
+.download-link{display:inline-flex;align-items:center;padding:10px 13px;margin:6px 8px 6px 0;border:1px solid rgba(103,232,210,.3);border-radius:10px;background:rgba(103,232,210,.09);font-weight:800;text-decoration:none}
+.render-meta{display:block;margin:6px 0;color:var(--muted);font-size:12px}
+#renderMessage[aria-busy=true]{color:var(--warn)}
+@media(max-width:650px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-nav a{flex:1;justify-content:center}.project-tools{display:block}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">NEXORA <span style="color:white">AI STUDIO</span></div>
+ <div class="status" id="status">● Connecting...</div>
+</header>
+<main>
+ <section class="panel" id="authPanel">
+  <h2>ကိုယ်ပိုင် Studio ဝင်ရောက်ရန်</h2>
+  <div id="sharedAuth">
+   <p class="muted">Private preview access token ဖြင့် ဝင်ပါ။ Token ကို browser storage ထဲတွင် မသိမ်းဆည်းပါ။</p>
+   <form id="authForm">
+    <label>Studio Access Token</label>
+    <input id="authToken" type="password" minlength="32" maxlength="512" autocomplete="current-password" placeholder="Paste your server access token">
+    <button type="submit">Studio ဖွင့်ရန်</button>
+   </form>
+  </div>
+  <div id="accountAuth" hidden>
+   <p class="muted">Supabase Auth ဖြင့် ကိုယ်ပိုင်အကောင့်ဖွင့်ပါ။ Password ကို NEXORA က သိမ်းမထားပါ။</p>
+   <form id="accountForm">
+    <label>Email</label>
+    <input id="accountEmail" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
+    <label>Password · အနည်းဆုံး 12 လုံး</label>
+    <input id="accountPassword" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+    <button type="submit">အကောင့်ဝင်ရန်</button>
+    <button type="button" class="secondary" id="registerButton">အကောင့်အသစ်ဖွင့်ရန်</button>
+    <button type="button" class="secondary" id="recoverButton">Password ပြန်သတ်မှတ်ရန်</button>
+   </form>
+  </div>
+  <form id="passwordResetForm" hidden>
+   <label>Password အသစ် · အနည်းဆုံး 12 လုံး</label>
+   <input id="resetPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+   <button type="submit">Password အသစ်သတ်မှတ်ရန်</button>
+  </form>
+  <button type="button" class="secondary" id="signOutButton">ထွက်ရန်</button>
+  <div id="authMessage" class="muted" role="status"></div>
+ </section>
+ <h1>NEXORA — ရုပ်ရှင်ဖန်တီးရေး Studio</h1>
+ <p class="muted">ဇာတ်လမ်းရေး၊ Scene ပြင်၊ ကိုယ်ပိုင် Media ထည့်ပြီး Video ထုတ်ရန်။ အောက်ပါအဆင့်အတိုင်း လုပ်ဆောင်ပါ။</p>
+ <nav class="quick-nav" aria-label="Studio sections">
+  <a href="#dashboardOverview">Overview</a><a href="#createProjectPanel">New Project</a><a href="#projectsPanel">My Projects</a><a href="#details">Scene Editor</a><a href="#providerStatusPanel">AI Status</a>
+ </nav>
+ <section class="panel" id="dashboardOverview" aria-labelledby="overviewTitle">
+  <h2 id="overviewTitle">Studio Overview</h2>
+  <div class="metrics">
+   <div class="metric"><span>Projects</span><strong id="metricProjects">—</strong></div>
+   <div class="metric"><span>Total Scenes</span><strong id="metricScenes">—</strong></div>
+   <div class="metric"><span>Storage</span><strong id="metricStorage">Checking</strong></div>
+   <div class="metric"><span>AI Providers</span><strong id="metricProviders">Checking</strong></div>
+  </div>
+  <p id="dashboardSummary" class="muted" role="status" aria-live="polite">Connecting to your private studio...</p>
+ </section>
+ <div class="panel" style="border-color:#806b3f"><strong style="color:var(--gold)">အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ</strong><p class="muted">AI Image / Video / Voice / Music ကို အလိုအလျောက်ဖန်တီးပေးနိုင်သည့် Provider မချိတ်ဆက်ရသေးပါ။ လက်ရှိမှာ ကိုယ်ပိုင်ပုံ၊ ဗီဒီယို၊ အသံဖိုင်များ Upload လုပ်ပြီး Scene ပြင်ဆင်နိုင်သည်။ MP4 Export သည် Server တွင် FFmpeg ရှိမှ အလုပ်လုပ်မည်။</p></div>
+ <div class="panel" id="storageNotice" style="border-color:#8b7445"><strong style="color:var(--gold)" id="storageHeading">Cloud Storage အခြေအနေ စစ်ဆေးနေသည်</strong><p class="muted" id="storageMessage">Database နှင့် Private Media Bucket ချိတ်ဆက်မှုကို စစ်ဆေးနေသည်...</p><button type="button" class="secondary" id="cloudSmokeButton">Run Cloud Storage Test</button><p class="muted" id="cloudSmokeMessage" role="status" aria-live="polite">စမ်းသပ်မှုသည် ယာယီ Project နှင့် 1×1 ပုံကို အသုံးပြုပြီး အောင်မြင်ပါက အလိုအလျောက် ဖျက်ပေးမည်။</p></div>
+
+ <section class="panel" id="backupPanel">
+  <h2>Cloud Backup & Restore</h2>
+  <p class="muted">Encrypted backup ကို သင့်စက်ထဲ download လုပ်ပြီး သိမ်းထားနိုင်သည်။ Restore သည် တူညီသော Project ID ရှိပြီးသား data ကို overwrite မလုပ်ဘဲ ငြင်းပယ်မည်။</p>
+  <label>Backup Passphrase · အနည်းဆုံး 12 လုံး</label>
+  <input id="backupPassphrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Use a unique passphrase and keep it private">
+  <div class="quick-nav">
+   <button type="button" id="createBackupButton">Create Encrypted Backup</button>
+   <button type="button" class="secondary" id="restoreBackupButton">Restore Backup File</button>
+  </div>
+  <label>Restore file (.nxb)</label>
+  <input id="restoreBackupFile" type="file" accept=".nxb,application/octet-stream">
+  <p class="muted" id="backupMessage" role="status" aria-live="polite">Passphrase ကို server သို့ request လုပ်ချိန်တွင်သာ ပို့မည်ဖြစ်ပြီး browser storage ထဲ မသိမ်းပါ။</p>
+  <p class="muted">မှတ်ချက် — လက်ရှိ Project 0 ခု ဖြစ်ပါက empty backup/restore သည် encryption နှင့် endpoint ကိုသာ စမ်းသပ်မည်။ Project နှင့် Media restore ကို အတည်ပြုရန် အမှန်တကယ် data ပါသော backup လိုအပ်သည်။</p>
+ </section>
+
+ <details class="panel">
+  <summary>နည်းပညာဆိုင်ရာ Agent အချက်အလက် (ရွေးချယ်ကြည့်ရန်)</summary>
+  <p class="muted">ဤအပိုင်းသည် လက်ရှိ AI ဖန်တီးပေးနေခြင်းမဟုတ်ဘဲ အလုပ်ခွဲဝေမှု အချက်အလက်သာ ဖြစ်သည်။</p>
+  <div class="grid" id="agents"></div>
+ </details>
+
+ <section class="panel" id="createProjectPanel">
+  <h2>၁။ ဇာတ်လမ်းအသစ် စတင်ရန်</h2>
+  <form id="projectForm">
+   <label>ဇာတ်လမ်းအမည်</label>
+   <input id="title" required maxlength="100" placeholder="ဥပမာ — နောက်ဆုံးကျန်ရစ်သူ">
+   <label>ဇာတ်လမ်းအကြောင်းအရာ (မြန်မာလို ရေးနိုင်သည်)</label>
+   <textarea id="idea" required maxlength="3000" placeholder="ဖန်တီးလိုသော ဇာတ်လမ်းကို မြန်မာလို ရေးပါ..."></textarea>
+   <label>ဇာတ်လမ်းဘာသာစကား (Language code)</label>
+   <input id="language" value="my" maxlength="35" placeholder="my">
+   <button type="submit">＋ ဇာတ်လမ်းဖန်တီးရန်</button>
+  </form>
+  <div id="message"></div>
+ </section>
+
+ <section class="panel" id="projectsPanel">
+  <h2>၂။ ကျွန်ုပ်၏ ဇာတ်လမ်းများ</h2>
+  <div class="project-tools"><input id="projectSearch" type="search" aria-label="Search projects" placeholder="Search your projects..." autocomplete="off"></div>
+  <div id="projects" class="muted">ဇာတ်လမ်းများ ဖွင့်နေသည်...</div>
+ </section>
+
+ <section class="panel" id="details" hidden>
+  <h2 id="projectTitle">ဇာတ်လမ်းအသေးစိတ်</h2>
+  <p id="projectIdea" class="muted"></p>
+  <div id="scenes"></div>
+  <div class="agent" id="aiGenerationPanel" style="margin:14px 0;border-color:rgba(167,139,250,.35)">
+   <strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong>
+   <p class="muted">Image, video, voice နှင့် music ကို server-side provider မှ ဖန်တီးနိုင်ရန်။ Provider key နှင့် billing ခွင့်ပြုချက် မပြည့်စုံပါက request မပို့ပါ။ Request တစ်ကြိမ်စီအတွက် ကုန်ကျနိုင်ကြောင်း အတည်ပြုရန် လိုအပ်သည်။</p>
+   <label>Generation type</label>
+   <select id="generationCapability" onchange="updateGenerationFields()">
+    <option value="image">AI Image</option>
+    <option value="video">Image to Video</option>
+    <option value="voice">AI Voice</option>
+    <option value="music">AI Music</option>
+   </select>
+   <label>Prompt / Voice script</label>
+   <textarea id="generationPrompt" maxlength="4000" placeholder="Describe the image, video motion, voice delivery or music style..."></textarea>
+   <div id="generationVideoFields" hidden>
+    <label>Public HTTPS source image URL (video generation input)</label>
+    <input id="generationImageUrl" type="url" placeholder="https://...">
+   </div>
+   <div id="generationMusicFields" hidden>
+    <label>Music duration (5–180 seconds)</label>
+    <input id="generationDuration" type="number" min="5" max="180" value="30">
+   </div>
+   <label>Attach to scene (optional)</label>
+   <select id="generationScene"><option value="">Do not attach to a scene</option></select>
+   <label style="display:flex;align-items:flex-start;gap:10px;margin-top:12px">
+    <input id="generationPaidConfirm" type="checkbox" style="width:auto;min-height:18px;margin-top:3px">
+    <span>I understand this generation request may incur charges from the provider.</span>
+   </label>
+   <button type="button" onclick="startProviderGeneration()">Start AI Generation</button>
+   <button type="button" class="secondary" id="generationPollButton" onclick="checkProviderGeneration()" disabled>Check Generation Status</button>
+   <div id="generationStatus" class="muted" role="status" style="margin-top:10px">No generation request started.</div>
+   <div id="generatedMedia" style="margin-top:12px"></div>
+  </div>
+  <div class="agent" id="audioPanel" style="margin:14px 0">
+   <strong>၄။ အသံဖိုင်များ ထည့်ရန်</strong>
+   <p class="muted">Add your own voiceover and background music. MP3, WAV, OGG, FLAC, M4A or AAC · Max 25 MB each.</p>
+   <label>Voiceover</label>
+   <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
+   <div id="voiceoverStatus" class="muted">No voiceover uploaded.</div>
+   <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="voiceoverDownload" hidden download style="color:#d7b66b">Download voiceover separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('voiceover')">Download normalized WAV</button>
+   <label>Background music</label>
+   <input id="musicFile" type="file" accept="audio/*" onchange="uploadAudioTrack('music')">
+   <div id="musicStatus" class="muted">No background music uploaded.</div>
+   <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="musicDownload" hidden download style="color:#d7b66b">Download music separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('music')">Download normalized WAV</button>
+  </div>
+  <div class="agent" id="outputSettingsPanel" style="margin:14px 0">
+   <strong>၅။ Video Export ပြုလုပ်ရန်</strong>
+   <p class="muted">Choose the video look, export video with or without audio, and set independent subtitle and voiceover language targets.</p>
+   <label>Video style</label>
+   <select id="videoStyle">
+    <option value="cinematic">Cinematic · slow camera movement and film grade</option>
+    <option value="documentary">Documentary · natural colour</option>
+    <option value="clean">Clean · neutral presentation</option>
+    <option value="trailer">Trailer · dramatic contrast and movement</option>
+    <option value="anime">Anime · vivid colour treatment (not AI anime generation)</option>
+    <option value="noir">Noir · black and white</option>
+   </select>
+   <label>Platform format (aspect ratio)</label>
+    <select id="platformFormat">
+     <option value="tiktok_reels">TikTok · Reels · 9:16 vertical</option>
+     <option value="youtube_shorts">YouTube Shorts · 9:16 vertical</option>
+     <option value="youtube_standard">YouTube standard · 16:9 landscape</option>
+     <option value="facebook_reels">Facebook Reels · 9:16 vertical</option>
+     <option value="facebook_feed_square">Facebook feed · 1:1 square</option>
+     <option value="facebook_feed_portrait">Facebook feed · 4:5 portrait</option>
+    </select>
+    <label>Export video</label>
+   <select id="includeAudio">
+    <option value="true">Video + uploaded audio mix</option>
+    <option value="false">Video only · no audio track</option>
+   </select>
+   <label>Subtitle language code (BCP-47, e.g. my, en, ja, ko, zh-Hans, ar)</label>
+   <input id="subtitleLanguage" value="same" placeholder="same or language code">
+   <label style="display:flex;align-items:center;gap:10px;margin-top:12px">
+    <input id="burnSubtitles" type="checkbox" style="width:auto">
+    Burn subtitles into MP4 (keep separate SRT download too)
+   </label>
+   <label>Voiceover language code (e.g. my, en, ja, ko, fr, es)</label>
+   <input id="voiceoverLanguage" value="same" placeholder="same or language code">
+   <button type="button" class="secondary" onclick="saveOutputSettings()">Save Output Choices</button>
+   <div id="outputSettingsMessage" class="muted" style="margin-top:9px">Language choices can be saved. Translation and AI voice generation require a language provider.</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" onclick="renderProject()">Export Selected Video</button>
+    <button type="button" class="secondary" onclick="exportVideoOnly()">Export Video Only</button>
+    <button type="button" class="secondary" onclick="exportAudioMix()">Export Audio Only</button>
+   </div>
+   <div id="separateExports" class="render-result" style="margin-top:10px" aria-live="polite"></div>
+  </div>
+  <div id="workflowPanel" class="agent" style="margin:14px 0">
+   <strong>စစ်ဆေးမှုအခြေအနေ (အလိုအလျောက် AI ဖန်တီးမှု မဟုတ်ပါ)</strong>
+   <p class="muted">Run the four-agent readiness check for this project.</p>
+   <button type="button" onclick="runAgentWorkflow()">Run Agent Workflow</button>
+   <div id="workflowMessage" class="muted" style="margin-top:10px">Workflow not checked yet.</div>
+   <div id="workflowAgents" class="workflow-grid"></div>
+   <div id="workflowQA" class="muted" style="margin-top:12px">No quality check results yet.</div>
+   <ul id="workflowWarnings" class="workflow-warnings"></ul>
+   <details style="margin-top:10px"><summary class="muted">Technical workflow report</summary><pre id="workflowReport"></pre></details>
+  </div>
+  <div class="agent" id="scriptPanel" style="margin:14px 0">
+   <strong>စာတန်းထိုးနှင့် ဇာတ်ညွှန်း Draft</strong>
+   <p class="muted">Formats your scene descriptions into editable narration and timed subtitle cues. It does not translate or call an AI language model.</p>
+   <button type="button" onclick="generateScriptDraft()">Generate Script Draft</button>
+   <a id="subtitleDownload" hidden style="color:#d7b66b;margin-left:10px" download>Download SRT Subtitles</a>
+   <div id="scriptMessage" class="muted" style="margin-top:10px">No script draft yet.</div>
+   <pre id="scriptReport"></pre>
+  </div>
+  <button onclick="saveScenes()">Scene ပြင်ဆင်ချက် သိမ်းရန်</button>
+  <button onclick="renderProject()" class="secondary">MP4 Preview ထုတ်ရန်</button>
+  <div id="renderMessage" class="muted" role="status" aria-live="polite"></div>
+  <h2>ဖန်တီးမှုအခြေအနေ</h2>
+  <pre id="generation"></pre>
+  <button class="secondary" onclick="document.getElementById('details').hidden=true">ပိတ်ရန်</button>
+ </section>
+
+ <details class="panel" id="providerStatusPanel">
+  <summary>AI Provider အခြေအနေ (နည်းပညာပိုင်း)</summary>
+  <div class="grid">
+   <div class="agent"><strong>AI ပုံဖန်တီးမှု</strong><span class="muted" id="provider_image">Checking provider status...</span></div>
+   <div class="agent"><strong>AI ဗီဒီယိုဖန်တီးမှု</strong><span class="muted" id="provider_video">Checking provider status...</span></div>
+   <div class="agent"><strong>AI အသံဖန်တီးမှု</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
+   <div class="agent"><strong>AI သီချင်းဖန်တီးမှု</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
+  </div>
+ </details>
+ <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.1</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let activeProjectId = null;
+let activeProjectLanguage = 'und';
+let activeGenerationJob = null;
+// Shared-token fallback is held in memory only. Account sessions use HttpOnly cookies.
+let sessionToken = '';
+let sessionActive = false;
+let accountMode = false;
+let cachedProjects = [];
+let latestHealth = null;
+let latestProviders = null;
+
+$('projectSearch').addEventListener('input', renderProjectList);
+$('cloudSmokeButton').addEventListener('click', runCloudStorageSmoke);
+
+async function api(path, options={}) {
+ const headers = new Headers(options.headers || {});
+ if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
+ let response = await fetch(path, {...options, headers, credentials:"same-origin"});
+ if (response.status === 401 && accountMode && path !== '/auth/refresh') {
+  const refreshed = await fetch('/auth/refresh', {method:'POST', credentials:'same-origin'});
+  if (refreshed.ok) response = await fetch(path, {...options, headers, credentials:'same-origin'});
+ }
+ if (!response.ok) throw new Error(await response.text());
+ return response.status === 204 ? {} : response.json();
+}
+
+$('authForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ const token = $('authToken').value.trim();
+ $('authMessage').textContent = 'Checking preview access...';
+ try {
+  await api('/auth/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
+  sessionToken = token;
+  sessionActive = true;
+  document.body.classList.add('authenticated');
+  $('authToken').value = '';
+  $('authMessage').textContent = 'Studio unlocked for this browser session.';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'Access denied: ' + error.message;
+ }
+});
+
+$('accountForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ $('authMessage').textContent = 'Signing in securely...';
+ try {
+  const result = await api('/auth/login', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value, password:$('accountPassword').value})});
+  sessionActive = true;
+  $('accountPassword').value = '';
+  document.body.classList.add('authenticated');
+  $('authMessage').textContent = 'အကောင့်ဝင်ရောက်ပြီးပါပြီ။';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'ဝင်ရောက်၍မရပါ။ ' + error.message;
+ }
+});
+
+$('registerButton').addEventListener('click', async () => {
+ $('authMessage').textContent = 'Creating your account...';
+ try {
+  const result = await api('/auth/register', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value, password:$('accountPassword').value})});
+  $('accountPassword').value = '';
+  if (result.status === 'authenticated') {
+   sessionActive = true;
+   document.body.classList.add('authenticated');
+   $('authMessage').textContent = 'အကောင့်ဖွင့်ပြီးပါပြီ။';
+   await load();
+  } else {
+   $('authMessage').textContent = 'အီးမေးလ်အတည်ပြုပြီးမှ ဝင်ရောက်နိုင်ပါမယ်။';
+  }
+ } catch (error) {
+  $('authMessage').textContent = 'အကောင့်ဖွင့်၍မရပါ။ ' + error.message;
+ }
+});
+
+$('recoverButton').addEventListener('click', async () => {
+ $('authMessage').textContent = 'Password recovery request sending...';
+ try {
+  const result = await api('/auth/recover', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value})});
+  $('authMessage').textContent = 'အကောင့်ရှိပါက Password ပြန်သတ်မှတ်ရန် အီးမေးလ်ပို့ပေးပါမယ်။';
+ } catch (error) {
+  $('authMessage').textContent = 'Request မအောင်မြင်ပါ။ ' + error.message;
+ }
+});
+$('passwordResetForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ const fragment = new URLSearchParams(window.location.hash.slice(1));
+ const accessToken = fragment.get('access_token') || '';
+ const refreshToken = fragment.get('refresh_token') || '';
+ if (fragment.get('type') !== 'recovery' || !accessToken || !refreshToken) {
+  $('authMessage').textContent = 'Recovery link မမှန်ကန်ပါ သို့မဟုတ် သက်တမ်းကုန်နေပါပြီ။';
+  return;
+ }
+ $('authMessage').textContent = 'Password အသစ်ကို လုံခြုံစွာ သိမ်းဆည်းနေသည်...';
+ try {
+  await api('/auth/password', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({access_token:accessToken, refresh_token:refreshToken, password:$('resetPassword').value})});
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  $('resetPassword').value = '';
+  $('passwordResetForm').hidden = true;
+  sessionActive = true;
+  document.body.classList.add('authenticated');
+  $('authMessage').textContent = 'Password အသစ်သတ်မှတ်ပြီးပါပြီ။';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'Password ပြောင်းလဲ၍မရပါ။ Recovery link သက်တမ်းကုန်ပါက အသစ်တောင်းပါ။';
+ }
+});
+$('signOutButton').addEventListener('click', async () => {
+ try { await api('/auth/session', {method:'DELETE'}); } catch (_) {}
+ sessionToken = '';
+ sessionActive = false;
+ document.body.classList.remove('authenticated');
+ $('authMessage').textContent = 'Signed out. Studio is locked.';
+ $('details').hidden = true;
+ $('projects').textContent = 'Sign in to view projects.';
+});
+
+async function load() {
+ if (!sessionToken && !sessionActive) {
+  $('status').textContent = '● AUTHENTICATION REQUIRED';
+  $('projects').textContent = 'Studio အကောင့်ဖြင့် ဝင်ရောက်ပါ။';
+  ['image','video','voice','music'].forEach(name => {
+   const node = $('provider_' + name);
+   if (node) node.textContent = 'Sign in to check provider status';
+  });
+  return;
+ }
+ try {
+  const [health, agents] = await Promise.all([
+   api('/health'), api('/agents')
+  ]);
+  latestHealth = health;
+  $('status').textContent = health.status === 'ok' ? '● SYSTEM ONLINE' : '● SYSTEM DEGRADED';
+  updateDashboardMetrics();
+  $('agents').innerHTML = Object.values(agents).map(a =>
+   `<div class="agent"><strong>${a.name}</strong><span class="muted">${a.role}</span></div>`
+  ).join('');
+  await loadProviders();
+  await loadProjects();
+ } catch(e) {
+  $('status').textContent = '● CONNECTION ERROR';
+  $('message').textContent = e.message;
+ }
+}
+
+async function loadProviders() {
+ try {
+  const result = await api('/providers');
+  latestProviders = result;
+  updateDashboardMetrics();
+  for (const [name, item] of Object.entries(result.capabilities || {})) {
+   const node = $('provider_' + name);
+   if (!node) continue;
+   const provider = item.provider ? ' · ' + item.provider : '';
+   const labels = {
+    disabled: 'Disabled by default (no external requests)',
+    provider_not_selected: 'Choose a supported provider',
+    credential_missing: 'Provider key missing',
+    configured_not_tested: 'Configured · not yet tested',
+    invalid_provider: 'Unsupported provider selection'
+   };
+   node.textContent = (labels[item.status] || item.status) + provider;
+  }
+ } catch (e) {
+  ['image','video','voice','music'].forEach(name => {
+   const node = $('provider_' + name);
+   if (node) node.textContent = 'Status unavailable';
+  });
+ }
+}
+
+async function loadProjects() {
+ cachedProjects = await api('/projects');
+ renderProjectList();
+ updateDashboardMetrics();
+}
+
+function renderProjectList() {
+ const query = $('projectSearch').value.trim().toLowerCase();
+ const visible = cachedProjects.filter(p =>
+  !query || String(p.title || '').toLowerCase().includes(query) ||
+  String(p.idea || '').toLowerCase().includes(query)
+ );
+ $('projects').innerHTML = visible.length ? visible.map(p =>
+  `<div class="project" data-id="${escapeHtml(p.id)}">
+   <strong>${escapeHtml(p.title || 'Untitled project')}</strong>
+   <div class="muted">${escapeHtml(p.status || 'draft')} · ${Array.isArray(p.scenes) ? p.scenes.length : 0} scenes</div>
+  </div>`
+ ).join('') : (cachedProjects.length ? 'No projects match your search.' : 'ဇာတ်လမ်း မရှိသေးပါ။');
+ document.querySelectorAll('.project').forEach(el =>
+  el.addEventListener('click', () => openProject(el.dataset.id))
+ );
+}
+
+function updateDashboardMetrics() {
+ const projectCount = cachedProjects.length;
+ const sceneCount = cachedProjects.reduce((total, p) =>
+  total + (Array.isArray(p.scenes) ? p.scenes.length : 0), 0);
+ $('metricProjects').textContent = String(projectCount);
+ $('metricScenes').textContent = String(sceneCount);
+ const cloudConnected = latestHealth && latestHealth.status === 'ok' &&
+  latestHealth.project_storage === 'supabase' &&
+  latestHealth.cloud_database === 'connected' &&
+  latestHealth.private_media_bucket === 'connected';
+ $('metricStorage').textContent = cloudConnected ? 'Cloud connected' :
+  latestHealth && latestHealth.project_storage === 'filesystem' ? 'Local / temporary' :
+  latestHealth ? 'Cloud degraded' : 'Checking';
+ const security = latestProviders && latestProviders.security || {};
+ const configured = Object.values(latestProviders && latestProviders.capabilities || {})
+  .filter(item => item.status === 'configured_not_tested').length;
+ $('metricProviders').textContent = security.external_generation_enabled ?
+  configured + '/4 configured · untested' : 'Disabled · safe';
+ $('dashboardSummary').textContent =
+  projectCount + ' project(s) · ' + sceneCount + ' scene(s). ' +
+  (cloudConnected ? 'Supabase health endpoints respond; run the authenticated storage round-trip before relying on cloud persistence.' :
+   'Cloud persistence is not verified. Render Free local files may be temporary.') +
+  (security.external_generation_enabled ? ' External provider switches are enabled; each paid request still requires explicit confirmation.' :
+   ' Paid AI generation is disabled; no provider request will be submitted.');
+}
+
+async function runCloudStorageSmoke() {
+ const button = $('cloudSmokeButton');
+ const message = $('cloudSmokeMessage');
+ button.disabled = true;
+ message.textContent = 'Cloud project write/read နှင့် private media upload/download စမ်းသပ်နေသည်...';
+ try {
+  const result = await api('/admin/storage-smoke', {method:'POST'});
+  const checks = result.checks || {};
+  const labels = [
+   ['project_write_read','Project cloud save/read'],
+   ['media_upload_download','Private media upload/download'],
+   ['asset_materialize','Media restore to render cache'],
+   ['cleanup','Temporary data cleanup']
+  ];
+  const details = labels.map(([key,label]) => label + ': ' + (checks[key] ? 'PASS' : 'FAIL')).join(' · ');
+  message.textContent = (result.status === 'passed' ? 'PASS — ' : 'FAILED — ') + details +
+   (result.errors && result.errors.length ? ' · ' + result.errors.join('; ') : '');
+  if (result.status === 'passed') await loadProjects();
+ } catch (error) {
+  message.textContent = 'Cloud storage test မအောင်မြင်ပါ: ' + error.message;
+ } finally {
+  button.disabled = false;
+ }
+}
+
+$('createBackupButton').addEventListener('click', async () => {
+ const passphrase = $('backupPassphrase').value;
+ const message = $('backupMessage');
+ const button = $('createBackupButton');
+ if (passphrase.length < 12) { message.textContent = 'Passphrase အနည်းဆုံး 12 လုံး ထည့်ပါ။'; return; }
+ button.disabled = true;
+ message.textContent = 'Encrypted cloud backup ဖန်တီးနေသည်...';
+ try {
+  const headers = {};
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+  const response = await fetch('/admin/cloud-backup', {
+   method:'POST', headers:{...headers,'Content-Type':'application/json'}, credentials:'same-origin',
+   body:JSON.stringify({passphrase})
+  });
+  if (!response.ok) throw new Error(await response.text());
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'NEXORA-cloud-backup.nxb';
+  document.body.appendChild(link); link.click(); link.remove();
+  URL.revokeObjectURL(url);
+  message.textContent = 'Backup created. Keep the .nxb file and passphrase separately in a safe place.';
+ } catch (error) {
+  message.textContent = 'Backup မအောင်မြင်ပါ: ' + error.message;
+ } finally { $('backupPassphrase').value = ''; button.disabled = false; }
+});
+
+$('restoreBackupButton').addEventListener('click', async () => {
+ const passphrase = $('backupPassphrase').value;
+ const file = $('restoreBackupFile').files[0];
+ const message = $('backupMessage');
+ const button = $('restoreBackupButton');
+ if (passphrase.length < 12) { message.textContent = 'Backup Passphrase အနည်းဆုံး 12 လုံး ထည့်ပါ။'; return; }
+ if (!file) { message.textContent = 'Restore လုပ်ရန် .nxb backup file ရွေးပါ။'; return; }
+ if (!window.confirm('Restore သည် Backup ထဲရှိ Project အသစ်များကိုသာ ထည့်မည်။ ရှိပြီးသား Project ID နှင့် တိုက်ဆိုင်ပါက overwrite မလုပ်ဘဲ ရပ်မည်။ ဆက်လုပ်မလား?')) return;
+ button.disabled = true;
+ message.textContent = 'Backup integrity စစ်ဆေးပြီး restore လုပ်နေသည်...';
+ try {
+  const headers = {};
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+  const form = new FormData();
+  form.append('passphrase', passphrase);
+  form.append('file', file, file.name);
+  const response = await fetch('/admin/cloud-restore', {
+   method:'POST', headers, credentials:'same-origin', body:form
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || 'Restore request failed.');
+  message.textContent = 'RESTORE PASS — ' + result.projects + ' project(s), ' + result.media_files + ' media file(s) restored.';
+  await loadProjects();
+ } catch (error) {
+  message.textContent = 'Restore မအောင်မြင်ပါ: ' + error.message;
+ } finally { $('backupPassphrase').value = ''; button.disabled = false; }
+});
+
+function escapeHtml(value) {
+ return String(value).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
+ );
+}
+
+$('projectForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ $('message').textContent = 'Creating project...';
+ try {
+  const project = await api('/projects', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    title:$('title').value,
+    idea:$('idea').value,
+    language:$('language').value
+   })
+  });
+  $('message').textContent = 'Project created successfully: ' + project.id;
+  $('projectForm').reset();
+  await loadProjects();
+  await openProject(project.id);
+ } catch(err) {
+  $('message').textContent = 'Error: ' + err.message;
+ }
+});
+
+async function openProject(id) {
+ const p = await api('/projects/' + encodeURIComponent(id));
+ $('details').hidden = false;
+ $('projectTitle').textContent = p.title;
+ activeProjectId = p.id;
+ activeProjectLanguage = p.language || 'und';
+ $('projectIdea').textContent = p.idea;
+ $('scenes').innerHTML = p.scenes.map((s,i) =>
+  `<div class="scene" data-scene="${s.scene}">
+   <strong>Scene ${s.scene}</strong>
+   <label>Purpose</label>
+   <input id="purpose_${i}" value="${escapeHtml(s.purpose)}">
+   <label>Visual description</label>
+   <textarea id="visual_${i}">${escapeHtml(s.visual)}</textarea>
+   <label>Subtitle line · type your translation or preferred caption</label>
+   <textarea id="subtitle_text_${i}" placeholder="Leave blank to use the visual description">${escapeHtml(s.subtitle_text || '')}</textarea>
+   <label>Voiceover script · separate from subtitles</label>
+   <textarea id="narration_text_${i}" placeholder="Leave blank to use the scene purpose and visual text">${escapeHtml(s.narration_text || '')}</textarea>
+   <label>Duration (1–30 seconds)</label>
+   <input id="duration_${i}" type="number" min="1" max="30" value="${s.duration_seconds}">
+   <label>Scene Image (PNG / JPEG / WebP · Max 8 MB)</label>
+   <input id="image_file_${i}" type="file" accept="image/png,image/jpeg,image/webp" onchange="uploadSceneImage(${i})">
+   <div id="image_status_${i}" class="muted">Choose an image for this scene.</div>
+   <img id="image_preview_${i}" ${s.image ? `src="${escapeHtml(s.image)}"` : 'hidden'} alt="Scene ${s.scene} preview" style="display:${s.image ? 'block' : 'none'};width:100%;max-height:260px;object-fit:contain;margin-top:12px;border-radius:10px;background:#111;">
+   <label>Scene Video (MP4 / MOV / WebM / MKV · Max 100 MB)</label>
+   <input id="video_file_${i}" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" onchange="uploadSceneVideo(${i})">
+   <div id="video_status_${i}" class="muted">${s.video ? 'Video uploaded. It will be used instead of the scene image.' : 'Optional: upload a video clip for this scene.'}</div>
+   <video id="video_preview_${i}" ${s.video ? `src="${escapeHtml(s.video)}"` : 'hidden'} controls playsinline preload="metadata" style="display:${s.video ? 'block' : 'none'};width:100%;max-height:260px;margin-top:12px;border-radius:10px;background:#111;"></video>
+   </div>`
+ ).join('');
+ const sceneSelect = $('generationScene');
+ sceneSelect.replaceChildren(new Option('Do not attach to a scene', ''));
+ for (const scene of (p.scenes || [])) {
+  const option = new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene));
+  sceneSelect.appendChild(option);
+ }
+ $('generation').textContent = JSON.stringify(p.generation,null,2);
+ await loadWorkflow();
+ await loadScriptDraft();
+ await loadAudioTracks();
+ await loadOutputSettings();
+ await loadProviderJobs();
+ updateSubtitleDownloadLink();
+ $('details').scrollIntoView({behavior:'smooth'});
+}
+
+
+
+async function loadProviderJobs() {
+ if (!activeProjectId) return;
+ activeGenerationJob = null;
+ $('generationPollButton').disabled = true;
+ $('generatedMedia').replaceChildren();
+ try {
+  const response = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation-jobs');
+  const jobs = Array.isArray(response.jobs) ? response.jobs : [];
+  if (!jobs.length) {
+   $('generationStatus').textContent = 'No previous provider jobs for this project.';
+   return;
+  }
+  const latest = jobs[jobs.length - 1];
+  activeGenerationJob = {capability:latest.capability, requestId:latest.request_id};
+  $('generationCapability').value = latest.capability;
+  updateGenerationFields();
+  $('generationStatus').textContent = 'Restored previous ' + latest.capability +
+   ' job · ' + latest.status + ' · ' + latest.request_id;
+  $('generationPollButton').disabled = latest.status === 'COMPLETED';
+  if (latest.status === 'COMPLETED') {
+   await checkProviderGeneration();
+  }
+ } catch (e) {
+  $('generationStatus').textContent = 'Previous generation jobs unavailable: ' + e.message;
+ }
+}
+
+
+function updateGenerationFields() {
+ const capability = $('generationCapability').value;
+ $('generationVideoFields').hidden = capability !== 'video';
+ $('generationMusicFields').hidden = capability !== 'music';
+}
+
+async function startProviderGeneration() {
+ if (!activeProjectId) return;
+ const capability = $('generationCapability').value;
+ const prompt = $('generationPrompt').value.trim();
+ if (!prompt) { $('generationStatus').textContent = 'Enter a prompt first.'; return; }
+ $('generationStatus').textContent = 'Checking provider safety switches...';
+ try {
+  const readiness = await api('/providers');
+  const capabilityStatus = readiness.capabilities && readiness.capabilities[capability];
+  if (!readiness.security || readiness.external_generation_enabled !== true ||
+      !capabilityStatus || capabilityStatus.status !== 'configured_not_tested') {
+   $('generationStatus').textContent = 'Not submitted. This capability is not enabled and configured on the server; no paid request was sent.';
+   return;
+  }
+ } catch (e) {
+  $('generationStatus').textContent = 'Not submitted. Provider readiness could not be verified: ' + e.message;
+  return;
+ }
+ if (!$('generationPaidConfirm').checked) {
+  $('generationStatus').textContent = 'Confirm the possible provider charge before submitting.';
+  return;
+ }
+ const payload = {
+  prompt,
+  confirm_paid_generation: true,
+  scene_number: $('generationScene').value ? Number($('generationScene').value) : null
+ };
+ if (capability === 'video') {
+  payload.image_url = $('generationImageUrl').value.trim();
+  if (!payload.image_url || !payload.image_url.startsWith('https://')) {
+   $('generationStatus').textContent = 'Video generation requires a public HTTPS image URL.';
+   return;
+  }
+ }
+ if (capability === 'music') payload.duration_seconds = Number($('generationDuration').value || 30);
+ $('generationStatus').textContent = 'Submitting request to the configured provider...';
+ $('generationPollButton').disabled = true;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation/' + capability, {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  activeGenerationJob = {capability, requestId:result.request_id};
+  $('generationStatus').textContent = 'Queued: ' + result.request_id + ' · ' + result.status + '. Use Check Generation Status to retrieve the result.';
+  $('generationPollButton').disabled = false;
+ } catch (e) {
+  $('generationStatus').textContent = 'Generation request was not submitted: ' + e.message;
+ }
+}
+
+async function checkProviderGeneration() {
+ if (!activeProjectId || !activeGenerationJob) return;
+ $('generationStatus').textContent = 'Checking provider queue...';
+ try {
+  const job = activeGenerationJob;
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation/' +
+   job.capability + '/' + encodeURIComponent(job.requestId));
+  $('generationStatus').textContent = 'Generation status: ' + result.status +
+   (result.queue_position != null ? ' · Queue position ' + result.queue_position : '') +
+   (result.media_save_error ? ' · Media save issue: ' + result.media_save_error : '') +
+   (result.error ? ' · ' + result.error : '');
+  const container = $('generatedMedia');
+  container.replaceChildren();
+  if (result.media && result.media.url) {
+   const url = result.media.url;
+   let element;
+   if (job.capability === 'image') {
+    element = document.createElement('img');
+    element.style.maxWidth = '100%';
+    element.style.maxHeight = '320px';
+   } else if (job.capability === 'video') {
+    element = document.createElement('video');
+    element.controls = true;
+    element.playsInline = true;
+    element.style.maxWidth = '100%';
+   } else {
+    element = document.createElement('audio');
+    element.controls = true;
+    element.style.width = '100%';
+   }
+   element.src = url;
+   container.appendChild(element);
+   const link = document.createElement('a');
+   link.href = url;
+   link.textContent = 'Open saved media';
+   link.style.display = 'block';
+   link.style.marginTop = '8px';
+   container.appendChild(link);
+   $('generationStatus').textContent += ' · Saved to project private storage.';
+   $('generationPollButton').disabled = true;
+   await loadProjects();
+  } else if (result.external_media_url) {
+   const link = document.createElement('a');
+   link.href = result.external_media_url;
+   link.textContent = 'Open provider media result';
+   link.target = '_blank';
+   link.rel = 'noopener noreferrer';
+   container.appendChild(link);
+  }
+  if (result.status === 'COMPLETED') $('generationPollButton').disabled = true;
+ } catch (e) {
+  $('generationStatus').textContent = 'Status check failed: ' + e.message;
+ }
+}
+
+async function uploadSceneImage(index) {
+ const input = $('image_file_' + index);
+ const status = $('image_status_' + index);
+ const preview = $('image_preview_' + index);
+ const file = input.files && input.files[0];
+
+ if (!file) return;
+
+ if (file.size > 8 * 1024 * 1024) {
+  status.textContent = 'Image is too large. Maximum size is 8 MB.';
+  input.value = '';
+  return;
+ }
+
+ status.textContent = 'Uploading image...';
+
+ try {
+  const card = input.closest('.scene');
+  const sceneNumber = card.dataset.scene;
+  const form = new FormData();
+  form.append('file', file);
+
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) +
+   '/scenes/' + encodeURIComponent(sceneNumber) + '/image',
+   { method: 'POST', body: form }
+  );
+
+  preview.src = result.image_url;
+  preview.style.display = 'block';
+  preview.hidden = false;
+  status.textContent = 'Image uploaded successfully.';
+  await loadProjects();
+ } catch (e) {
+  status.textContent = 'Upload error: ' + e.message;
+ }
+}
+
+async function uploadSceneVideo(index) {
+ const input = $('video_file_' + index);
+ const status = $('video_status_' + index);
+ const preview = $('video_preview_' + index);
+ const file = input.files && input.files[0];
+ if (!file) return;
+ if (file.size > 100 * 1024 * 1024) {
+  status.textContent = 'Video is too large. Maximum size is 100 MB.';
+  input.value = '';
+  return;
+ }
+ status.textContent = 'Uploading video... keep this page open.';
+ try {
+  const card = input.closest('.scene');
+  const sceneNumber = card.dataset.scene;
+  const form = new FormData();
+  form.append('file', file);
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) +
+   '/scenes/' + encodeURIComponent(sceneNumber) + '/video',
+   { method:'POST', body:form }
+  );
+  preview.src = result.video_url;
+  preview.style.display = 'block';
+  preview.hidden = false;
+  status.textContent = 'Video uploaded. It will be used instead of the scene image when rendering.';
+  await loadProjects();
+ } catch (e) {
+  status.textContent = 'Video upload error: ' + e.message;
+ }
+}
+
+async function saveScenes() {
+ if (!activeProjectId) return;
+ const cards = [...$('scenes').querySelectorAll('.scene')];
+ const scenes = cards.map((card,i) => ({
+  scene:i+1,
+  purpose:$('purpose_'+i).value,
+  visual:$('visual_'+i).value,
+  duration_seconds:Number($('duration_'+i).value),
+  subtitle_text:$('subtitle_text_'+i).value,
+  narration_text:$('narration_text_'+i).value
+ }));
+ $('renderMessage').textContent = 'Saving scenes...';
+ try {
+  await api('/projects/'+activeProjectId+'/scenes', {
+   method:'PUT',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({scenes})
+  });
+  $('renderMessage').textContent = 'Scene changes saved.';
+  await loadProjects();
+  return true;
+ } catch(e) {
+  $('renderMessage').textContent = 'Save error: '+e.message;
+  return false;
+ }
+}
+
+async function renderProject() {
+ if (!activeProjectId) return;
+ $('renderMessage').setAttribute('aria-busy','true');
+ $('separateExports').replaceChildren();
+ $('renderMessage').textContent = 'Saving scenes and output settings...';
+ try {
+  const scenesSaved = await saveScenes();
+  if (scenesSaved === false) throw new Error('Scene changes could not be saved.');
+  await saveOutputSettings(false);
+  const includeAudio = $('includeAudio').value === 'true';
+  const videoStyle = $('videoStyle').value;
+  $('renderMessage').textContent = 'Rendering on the server with FFmpeg. Keep this page open...';
+  const result = await api('/projects/'+encodeURIComponent(activeProjectId)+'/render', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle,platform_format:$('platformFormat').value,burn_subtitles:$('burnSubtitles').checked})
+  });
+  const link = document.createElement('a');
+  link.className = 'download-link';
+  link.href = result.file;
+  link.download = 'NEXORA-' + activeProjectId + '-' + result.variant + '.mp4';
+  link.textContent = 'Download selected MP4';
+  const meta = document.createElement('span');
+  meta.className = 'render-meta';
+  meta.textContent = result.video_style + ' · ' + result.platform_format + ' · ' +
+   result.variant + ' · ' + (Number(result.size_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+  $('separateExports').replaceChildren(link, meta);
+  $('renderMessage').textContent = 'Render complete. Your MP4 is ready to download.';
+ } catch(e) {
+  $('renderMessage').textContent = 'Render failed: ' + e.message;
+ } finally {
+  $('renderMessage').removeAttribute('aria-busy');
+ }
+}
+
+async function exportVideoOnly() {
+ $('includeAudio').value = 'false';
+ await renderProject();
+}
+
+async function exportAudioMix() {
+ if (!activeProjectId) return;
+ $('renderMessage').textContent = 'Creating separate audio mix...';
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/audio-export', {method:'POST'});
+  $('renderMessage').textContent = 'Separate audio mix is ready.';
+  $('separateExports').innerHTML +=
+   '<br><a style="color:#d7b66b" href="' + result.file + '" download>Download audio-only mix (M4A)</a>';
+ } catch(e) {
+  $('renderMessage').textContent = 'Audio export error: ' + e.message;
+ }
+}
+
+function updateSubtitleDownloadLink() {
+ if (!activeProjectId) return;
+ const language = ($('subtitleLanguage').value || 'same').trim();
+ $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) +
+  '/subtitles.srt?language=' + encodeURIComponent(language === 'same' ? activeProjectLanguage : language);
+}
+
+async function loadOutputSettings() {
+ if (!activeProjectId) return;
+ try {
+  const s = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings');
+  $('videoStyle').value = s.video_style || 'cinematic';
+   $('platformFormat').value = s.platform_format || 'youtube_standard';
+  $('burnSubtitles').checked = s.burn_subtitles === true;
+  $('includeAudio').value = s.include_audio === false ? 'false' : 'true';
+  $('subtitleLanguage').value = s.subtitle_language || 'same';
+  $('voiceoverLanguage').value = s.voiceover_language || 'same';
+ } catch (e) {
+  $('outputSettingsMessage').textContent = 'Could not load output settings.';
+ }
+}
+
+async function saveOutputSettings(showMessage=true) {
+ if (!activeProjectId) return;
+ const payload = {
+  video_style:$('videoStyle').value,
+  platform_format:$('platformFormat').value,
+  include_audio:$('includeAudio').value === 'true',
+  burn_subtitles:$('burnSubtitles').checked,
+  subtitle_language:$('subtitleLanguage').value.trim() || 'same',
+  voiceover_language:$('voiceoverLanguage').value.trim() || 'same'
+ };
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings', {
+   method:'PUT',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  updateSubtitleDownloadLink();
+  if (showMessage) $('outputSettingsMessage').textContent = result.language_notice;
+  return result;
+ } catch(e) {
+  $('outputSettingsMessage').textContent = 'Settings error: ' + e.message;
+  throw e;
+ }
+}
+
+
+async function loadAudioTracks() {
+ if (!activeProjectId) return;
+ try {
+  const project = await api('/projects/' + encodeURIComponent(activeProjectId));
+  const tracks = project.audio || {};
+  for (const track of ['voiceover','music']) {
+   const status = $(track + 'Status');
+   const preview = $(track + 'Preview');
+   if (tracks[track]) {
+    status.textContent = 'Uploaded and ready for MP4 mix.';
+    preview.src = tracks[track];
+    preview.hidden = false;
+    const download = $(track + 'Download');
+    download.href = tracks[track] + '?download=true';
+    download.hidden = false;
+   } else {
+    status.textContent = 'No ' + (track === 'music' ? 'background music' : 'voiceover') + ' uploaded.';
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    $(track + 'Download').hidden = true;
+   }
+  }
+ } catch (e) {
+  $('voiceoverStatus').textContent = 'Audio status unavailable.';
+  $('musicStatus').textContent = 'Audio status unavailable.';
+ }
+}
+
+async function uploadAudioTrack(track) {
+ if (!activeProjectId) return;
+ const input = $(track + 'File');
+ const status = $(track + 'Status');
+ const preview = $(track + 'Preview');
+ const file = input.files && input.files[0];
+ if (!file) return;
+ if (file.size > 25 * 1024 * 1024) {
+  status.textContent = 'Audio file is too large. Maximum size is 25 MB.';
+  input.value = '';
+  return;
+ }
+ status.textContent = 'Uploading audio...';
+ try {
+  const form = new FormData();
+  form.append('file', file);
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/audio/' + track, {
+   method:'POST', body:form
+  });
+  preview.src = result.audio_url;
+  preview.hidden = false;
+  const download = $(track + 'Download');
+  download.href = result.audio_url + '?download=true';
+  download.hidden = false;
+  status.textContent = 'Uploaded. This track will be included in the next MP4 render.';
+ } catch (e) {
+  status.textContent = 'Audio upload error: ' + e.message;
+ }
+}
+
+async function loadScriptDraft() {
+ if (!activeProjectId) return;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script');
+  if (result.script) {
+   $('scriptMessage').textContent = 'Draft ready · ' + result.script.total_duration_seconds + ' seconds · review before use.';
+   $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
+   updateSubtitleDownloadLink();
+   $('subtitleDownload').hidden = false;
+  } else {
+   $('scriptMessage').textContent = 'No script draft yet.';
+   $('scriptReport').textContent = '';
+   $('subtitleDownload').hidden = true;
+  }
+ } catch (e) {
+  $('scriptMessage').textContent = 'Script load error: ' + e.message;
+ }
+}
+
+async function generateScriptDraft() {
+ if (!activeProjectId) return;
+ $('scriptMessage').textContent = 'Building editable script and subtitle draft...';
+ try {
+  const scenesSaved = await saveScenes();
+  if (scenesSaved === false) throw new Error('Scene changes could not be saved.');
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script/generate', {method:'POST'});
+  $('scriptMessage').textContent = 'Draft created from scene descriptions. Please review the wording.';
+  $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
+  $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) + '/subtitles.srt';
+  $('subtitleDownload').hidden = false;
+ } catch (e) {
+  $('scriptMessage').textContent = 'Script draft error: ' + e.message;
+ }
+}
+
+function displayWorkflow(workflow) {
+ const pipeline = workflow && workflow.pipeline ? workflow.pipeline : {};
+ const agents = Array.isArray(pipeline)
+  ? pipeline.map(item => [item.agent || item.name || 'Agent', item])
+  : Object.entries(pipeline);
+ const labels = {
+  completed:'Completed', ready:'Ready', draft_available:'Draft available',
+  draft_generator_ready:'Draft generator ready', provider_required:'Provider required',
+  needs_attention:'Needs attention', blocked:'Blocked'
+ };
+ $('workflowAgents').innerHTML = agents.map(([name,item]) => {
+  const status = String(item.status || 'unknown');
+  return '<div class="workflow-card"><strong>' +
+   escapeHtml(String(name).replace(/_/g,' ')) +
+   '</strong><div class="workflow-state">' +
+   escapeHtml(labels[status] || status) +
+   '</div><div class="muted" style="margin-top:7px">' +
+   escapeHtml(item.output || 'No details reported.') +
+   '</div></div>';
+ }).join('');
+ const qa = workflow.quality_check || {};
+ $('workflowQA').textContent =
+  'Quality check: ' + (qa.render_ready ? 'RENDER READY' : 'NOT READY') +
+  ' · Scenes ' + (qa.valid_scene_count ?? 0) + '/' + (qa.scene_count ?? 0) +
+  ' · FFmpeg ' + (qa.ffmpeg_available ? 'available' : 'missing');
+ const warnings = Array.isArray(qa.warnings) ? qa.warnings : [];
+ $('workflowWarnings').innerHTML = warnings.map(w =>
+  '<li>' + escapeHtml(w) + '</li>'
+ ).join('');
+ $('workflowMessage').textContent =
+  'Workflow updated: ' + (workflow.updated_at || 'available');
+ $('workflowReport').textContent = JSON.stringify(workflow,null,2);
+}
+
+async function loadWorkflow() {
+ if (!activeProjectId) return;
+ $('workflowMessage').textContent = 'Loading workflow...';
+ try {
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) + '/workflow'
+  );
+  if (result && result.workflow && result.workflow.pipeline) {
+   displayWorkflow(result.workflow);
+  } else {
+   $('workflowAgents').innerHTML = '';
+   $('workflowQA').textContent = 'No quality check results yet.';
+   $('workflowWarnings').innerHTML = '';
+   $('workflowReport').textContent = '';
+   $('workflowMessage').textContent =
+    result.message || 'Run the workflow to begin.';
+  }
+ } catch (e) {
+  $('workflowMessage').textContent = 'Workflow load error: ' + e.message;
+ }
+}
+
+async function runAgentWorkflow() {
+ if (!activeProjectId) return;
+ $('workflowMessage').textContent = 'Checking agents and project readiness...';
+ try {
+  const saved = await saveScenes();
+  if (saved === false) throw new Error('Scene changes could not be saved.');
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) + '/agents/run',
+   {method:'POST'}
+  );
+  if (result && result.workflow) displayWorkflow(result.workflow);
+  else await loadWorkflow();
+ } catch (e) {
+  $('workflowMessage').textContent = 'Workflow error: ' + e.message;
+ }
+}
+
+async function initializeAuthentication() {
+ try {
+  const response = await fetch('/auth/config', {credentials:'same-origin', cache:'no-store'});
+  const config = await response.json();
+  accountMode = config.mode === 'account';
+  $('sharedAuth').hidden = accountMode;
+  $('accountAuth').hidden = !accountMode;
+  if (accountMode) {
+   const recovery = new URLSearchParams(window.location.hash.slice(1));
+   if (recovery.get('type') === 'recovery' && recovery.get('access_token') && recovery.get('refresh_token')) {
+    $('accountAuth').hidden = true;
+    $('passwordResetForm').hidden = false;
+    $('authMessage').textContent = 'Recovery link အတည်ပြုပြီးပါပြီ။ Password အသစ်ထည့်ပါ။';
+   }
+   try {
+    await api('/auth/me');
+    sessionActive = true;
+    document.body.classList.add('authenticated');
+   } catch (_) {
+    sessionActive = false;
+   }
+  }
+ } catch (_) {
+  $('authMessage').textContent = 'Authentication configuration unavailable.';
+ }
+ await load();
+}
+initializeAuthentication();
+</script>
+
+<script>
+(async function checkNexoraCloudStorage() {
+  const heading = document.getElementById("storageHeading");
+  const message = document.getElementById("storageMessage");
+  const panel = document.getElementById("storageNotice");
+  if (!heading || !message || !panel) return;
+  try {
+    const response = await fetch("/health", { cache: "no-store" });
+    if (!response.ok) throw new Error("health endpoint unavailable");
+    const health = await response.json();
+    const connected = health.status === "ok"
+      && health.project_storage === "supabase"
+      && health.cloud_database === "connected"
+      && health.private_media_bucket === "connected";
+    if (connected) {
+      heading.textContent = "Supabase Health Endpoints Connected";
+      message.textContent = "Database နှင့် Private Bucket health endpoints များက တုံ့ပြန်နေသည်။ ဤ health check သည် project/media write-read round-trip ကို မစမ်းသပ်ပါ။ Cloud persistence ကို အားကိုးမီ authenticated storage smoke test နှင့် backup restore စမ်းသပ်မှုများ လိုအပ်သည်။";
+      panel.style.borderColor = "#477a55";
+    } else {
+      heading.textContent = "Cloud Storage ချိတ်ဆက်မှု မပြည့်စုံသေးပါ";
+      message.textContent = "Cloud Database သို့မဟုတ် Private Media Bucket မချိတ်ဆက်နိုင်သေးပါ။ လက်ရှိ filesystem storage သည် Render Free တွင် ယာယီသာဖြစ်နိုင်သည်။";
+      panel.style.borderColor = "#8b7445";
+    }
+  } catch (_) {
+    heading.textContent = "Cloud Storage အခြေအနေ မသိရသေးပါ";
+    message.textContent = "Live health check ကို မရနိုင်သေးပါ။ Cloud သိမ်းဆည်းမှု အလုပ်လုပ်ကြောင်း မအတည်ပြုနိုင်သေးပါ။";
+  }
+})();
+</script>
+
+</body>
+</html>

@@ -26,7 +26,7 @@
 | Area | Current state | Required evidence |
 |---|---|---|
 | Hosting | Render Free preview; current deploy is live | Approved production hosting, durable storage, capacity, domain and uptime plan |
-| AI providers | fal queue adapter covers image/video/voice/music; registry advertises only fal; no `FAL_KEY`; both switches remain off; branch CI #255 passed | Only after adult account-owner review configure server-side credentials and complete separate deliberate tests for each capability |
+| AI providers | fal queue adapter covers image/video/voice/music; registry advertises only fal; no `FAL_KEY`; both switches remain off; branch CI #231 passed | Only after adult account-owner review configure server-side credentials and complete separate deliberate tests for each capability |
 | Storage / Backup | Supabase private bucket exists; Render still uses ephemeral filesystem because server secret is not configured | Enable Supabase metadata/media storage; verify upload/download, schedule off-platform backup and pass isolated restore drill |
 | Identity | Supabase Auth and owner-scoped code deployed in preview; shared-token mode remains active | Configure server-only secret and SMTP/Auth settings; complete two-account live isolation, recovery, refresh and logout tests |
 | Rate limiting | In-process limits | Shared/distributed edge limits and concurrency controls |
@@ -66,8 +66,8 @@ Branch: `feature/provider-integration-readiness-fix` (not deployed and not merge
 - `.env.example` explicitly keeps both external-provider and paid-generation switches false and uses fal as the example Voice provider.
 - Studio readiness now reads the top-level `external_generation_enabled` field returned by `GET /providers`. The generation API repeats the provider readiness check after project lookup, preserving project ownership/404 behavior.
 - Queue submit and poll responses reject unknown lifecycle states. A fal `COMPLETED` response carrying an error is retained as a failed job and does not trigger an unnecessary result fetch.
-- GitHub Actions NEXORA Python CI run #255 passed on commit `94d33e5e1519bc0e2f77eba126cb640c251e6478`: 120 unit tests passed, 4 environment-dependent tests were skipped, Studio UI contract/JavaScript checks passed, and the PostgreSQL owner migration check passed.
-- Mocked tests cover successful fal queue submit parsing, invalid queue states, completed-job errors, provider-selection rejection, the Studio readiness property, cloud MP4/audio export persistence and cache-loss recovery, the 50 MiB storage limit, and export inclusion in encrypted backup/restore. These tests do not call fal or prove that provider credentials work.
+- GitHub Actions NEXORA Python CI run #231 passed on commit `6ef7c36a8684b8d4ba4c71bbfc228a6f0238250b`: 114 unit tests passed, 4 environment-dependent tests were skipped, Studio UI contract/JavaScript checks passed, and the PostgreSQL owner migration check passed.
+- Mocked tests cover successful fal queue submit parsing, invalid queue states, completed-job errors, provider-selection rejection, and the Studio readiness property. These tests do not call fal or prove that provider credentials work.
 - Live generation remains unverified because the preview has no configured `FAL_KEY`. Do not enable paid generation or deploy this branch as production based on code tests alone.
 
 
@@ -80,4 +80,4 @@ Branch: `feature/provider-integration-readiness-fix` (not deployed).
 - Export files are limited to the current private Storage adapter's 50 MiB per-object cap. Larger exports are rejected with HTTP 413 rather than silently relying on ephemeral Render disk.
 - Encrypted cloud backups now include generated MP4/M4A export objects as well as project-referenced image/video/audio assets. Restore validates the export references and restores those objects without overwriting existing project IDs.
 - Mocked tests cover export persistence, cache-loss recovery, size-limit rejection, invalid references, and export inclusion in encrypted backup/restore. These are not live Supabase tests.
-- GitHub Actions NEXORA Python CI run #255 passed on commit `94d33e5e1519bc0e2f77eba126cb640c251e6478`: 120 tests passed, 4 environment-dependent tests skipped, Studio UI contract/JavaScript checks passed, and PostgreSQL owner migration passed. The Render preview still deploys `feature/scene-image-upload`; this follow-up has not been deployed.
+- CI must pass on the latest branch head before this change is considered validated. The Render preview still deploys `feature/scene-image-upload`; this follow-up has not been deployed.

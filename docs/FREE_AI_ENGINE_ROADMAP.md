@@ -7,7 +7,7 @@ Build one integrated film-production workflow using open-source software and mod
 1. **Round 1 — Foundation:** safe candidate catalogue and `/engines` endpoint; paid switches remain off.
 2. **Round 2 — Script and image:** Ollama script generation and ComfyUI image generation through operator-configured self-hosted endpoints. Generated scripts are stored as project drafts; completed images are validated, stored in the project asset layer, and attached to scenes.
 3. **Round 3 — Video, voice, music:** Wan 2.2 ComfyUI workflow adapter; Kokoro OpenAI-compatible speech adapter; ACE-Step asynchronous music task adapter. See `docs/ROUND3_VIDEO_VOICE_MUSIC_SETUP.md`.
-4. **Round 4 — Film pipeline:** connect script → prompts → images → video → voice/music → subtitles → FFmpeg; persist media assets; add resumable jobs, failure recovery, and real output acceptance tests.
+4. **Round 4 — Film pipeline:** add project APIs and Studio controls to assemble scene-based script/SRT drafts, queue ComfyUI images, queue Wan clips after images complete, generate Kokoro narration, retrieve ACE-Step music, save media, and render a subtitled MP4 with FFmpeg. See `docs/ROUND4_INTEGRATED_FILM_PIPELINE.md`.
 
 ## Round 2 configuration (server-side only)
 - `NEXORA_OLLAMA_BASE_URL`: operator-owned Ollama endpoint (HTTPS, or localhost HTTP for development).

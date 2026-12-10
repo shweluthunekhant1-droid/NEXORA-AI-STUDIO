@@ -41,6 +41,7 @@ def main():
     required_ids = (
         "dashboardOverview", "metricProjects", "metricScenes", "metricStorage",
         "metricProviders", "projectSearch", "createProjectPanel", "projectsPanel",
+        "backupPanel", "backupPassphrase", "createBackupButton", "restoreBackupButton", "restoreBackupFile", "backupMessage",
         "details", "scenes", "renderMessage", "separateExports",
         "generationStatus", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
     )
@@ -51,6 +52,7 @@ def main():
     required_routes = (
         "/health", "/providers", "/projects", "/scenes/",
         "/image", "/video", "/audio/", "/render", "/admin/storage-smoke",
+        "/admin/cloud-backup", "/admin/cloud-restore",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:

@@ -55,3 +55,17 @@ The Round 4 panel is inserted into the Studio page. The previous paid-provider p
 ## Challenge 2 — Worker capability preflight
 
 The Wan preflight now calls ComfyUI's read-only `/object_info` catalogue in addition to `/system_stats` and `/queue`. It checks that every configured workflow node class exists and that selected checkpoint/UNet/VAE/CLIP/LoRA model names appear in the worker's advertised choices. Missing nodes, missing model selections, or workflows whose model selections cannot be verified block the preflight and are shown in the Studio UI. This check does not load model weights or execute inference; `video_generation_verified` remains false until a real clip is generated, validated, and saved.
+
+
+## Challenge 3 — Final film production and acceptance
+
+The Studio now has a final-film readiness check and a separate verified-finalize action:
+
+- `GET /projects/{project_id}/render/readiness` checks every scene for an existing, project-owned video or image asset, reports available audio tracks, subtitle coverage, expected duration, and the output mode.
+- `POST /projects/{project_id}/finalize` refuses to finalize while a scene has no valid local visual asset, renders through FFmpeg, and runs ffprobe against the resulting MP4 before returning success.
+- The verification response includes container, video codec, dimensions, duration, file size, and whether an audio stream exists. If a project has valid audio tracks, finalization requires an audio stream in the MP4.
+- The UI exposes “Check Final Film Readiness” and “Render & Verify Final MP4”, and provides the verified MP4 link only after ffprobe succeeds.
+- Output mode is explicit: `ai_video_film` only when every scene has a generated video clip; image-only and mixed projects are labelled as slideshows/mixed media. Still images are never described as AI motion video.
+- Missing visual assets block the finalizer. The older preview export remains available separately.
+
+This is a real MP4 assembly and file-integrity gate, not proof that external AI engines are configured. Wan 2.2, Kokoro, and ACE-Step still require compatible private workers, installed model weights/voice packs, and successful live inference. CI can test mocked orchestration and FFmpeg/ffprobe tooling, but it cannot certify those remote workers without operator-provided endpoints and real output.

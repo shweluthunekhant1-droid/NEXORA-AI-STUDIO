@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Request
-from fastapi.responses import JSONResponse
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
@@ -44,9 +43,9 @@ app = FastAPI(
     title="NEXORA AI STUDIO",
     description="Multi-agent AI media production studio",
     version="0.3.0",
-    docs_url=None if REQUIRE_AUTH else "/docs",
-    redoc_url=None if REQUIRE_AUTH else "/redoc",
-    openapi_url=None if REQUIRE_AUTH else "/openapi.json"
+    docs_url=None if auth_required() else "/docs",
+    redoc_url=None if auth_required() else "/redoc",
+    openapi_url=None if auth_required() else "/openapi.json"
 )
 
 

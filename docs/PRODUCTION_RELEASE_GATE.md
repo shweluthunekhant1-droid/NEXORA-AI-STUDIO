@@ -7,11 +7,11 @@
 
 ## Latest verified evidence
 
-- Latest deployed commit: `7a915249e875b8baa9fdd804c3ffc7ec1eb45c77` (align preview CI health probe with the current Render service).
-- Latest Render deploy: `dep-dcd8j6r0i94c73b6qt80`, commit `7a915249e875b8baa9fdd804c3ffc7ec1eb45c77`, status `live`.
-- Render logs confirm application startup, `HEAD /` → HTTP 200, `GET /` → HTTP 200, `GET /health` → HTTP 200, and the platform message `Your service is live`.
-- GitHub Actions `NEXORA Python CI` run #183 (`48533385967`) completed successfully, including compile, full unit tests, PostgreSQL owner migration test, and the deployed preview health/HEAD probe.
-- GitHub Actions `NEXORA checks` run #349 (`48533385944`) completed successfully; workflow tests and Docker image build passed.
+- Latest deployed commit: `a72eebeccfe5e9947006ab8d0fe554008379713f` (Studio dashboard, render UX, and UI contract check updates).
+- Latest Render deploy: `dep-dcda9s0k8p4c739u8q30`, commit `a72eebeccfe5e9947006ab8d0fe554008379713f`, status `live`.
+- Render logs confirm application startup, `HEAD /` → HTTP 200, `GET /` → HTTP 200, and the platform message `Your service is live`. The latest UI deployment is live; `/health` and authenticated storage round-trip still need a fresh post-deploy check.
+- GitHub Actions `NEXORA Python CI` run #197 (`48553477777`) completed successfully: compile, Studio UI contract/JavaScript syntax checks, full unit tests, and PostgreSQL owner migration test passed. The preview health step was skipped for this run.
+- GitHub Actions `NEXORA checks` runs #362/#363 were still in progress at the time of this audit; workflow tests had passed and the Docker image build was pending.
 - CI now probes the current Render URL, `https://nexora-ai-studio.onrender.com`, rather than the stale preview URL.
 - The Termux hosted acceptance runner and Android acceptance guide now use the current preview URL. The runner prompts locally for credentials and does not print or upload them.
 - Render service: `NEXORA-AI-STUDIO` (`srv-dcd4nrqvcj2c73bhl0f0`), plan `free`, deployed from `feature/scene-image-upload` rather than `main`; this remains a preview deployment.
@@ -40,10 +40,18 @@
 - Do not create broad RLS policies to silence the informational linter finding. Implement ownership and authorization first.
 - Never restore a backup into a database containing live user data during a drill.
 - Do not enable paid provider calls by default or use provider credentials without explicit account-owner approval.
-- Render Free local files are not durable storage. `SUPABASE_URL`, the publishable key, and the canonical recovery redirect are staged in Render; `SUPABASE_SECRET_KEY` is not configured, so the application intentionally remains on filesystem storage.
-- The latest Render environment-variable audit confirmed that `SUPABASE_SECRET_KEY`, `FAL_KEY`, and SMTP credentials are not present. Secret values were not retrieved or exposed.
+- Render Free local files are not durable storage. Render's environment-variable name list now includes `SUPABASE_SECRET_KEY`, but its value was not inspected and its validity or active backend mode is not verified. Do not assume cloud persistence until `/health` reports Supabase connected and the authenticated project/media write-read-cleanup smoke test passes.
+- The latest Render environment-variable name audit found `SUPABASE_SECRET_KEY` present, while `FAL_KEY` and SMTP credential names were absent. No secret values were retrieved. A previously exposed Supabase secret must be rotated before production; presence of the variable name does not prove that the value is valid or safe.
 - The successful deployment and CI runs verify the preview build and automated tests only. They do not prove live Supabase mode, provider generation, Android UI acceptance, durable storage, or production readiness.
 - The hosted Termux acceptance script deliberately refuses to run write tests unless the health endpoint reports connected Supabase database and private media bucket. It downloads an encrypted backup only after those checks and does not perform a production restore.
+
+## Unified Studio UI completion update — 2026-12-10
+
+The preview UI now includes a Studio Overview with project/scene counts and storage/provider indicators, project search, section navigation, the existing scene editor and media upload controls, clearer FFmpeg render status, and a direct MP4 download link with output metadata. Provider submission now checks server readiness before sending a request; the server-side paid-generation switches remain the final enforcement point, and per-request confirmation is still required.
+
+A CI guard, `scripts/check_studio_ui.py`, checks the required UI/API wiring and parses inline JavaScript with Node.js when available. The latest successful Python CI run (#197) passed this check and the full Python test suite.
+
+These changes improve the preview workflow but do not complete physical Android acceptance, live Supabase storage verification, provider generation validation, or production operations sign-off. Keep this service classified as a private preview.
 
 ## Sign-off
 

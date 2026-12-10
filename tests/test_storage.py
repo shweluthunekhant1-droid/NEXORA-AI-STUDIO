@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 import uuid
@@ -67,6 +68,16 @@ class PrivateStorageTests(unittest.TestCase):
     def test_upload_rejects_unsafe_filename(self):
         with self.assertRaises(storage.StorageError):
             storage.upload_object(self.project_id, "../secret.jpg", b"data", "image/jpeg")
+
+    @patch("app.storage.urlopen")
+    def test_delete_object_uses_private_storage_remove_api(self, mocked):
+        mocked.return_value = FakeResponse()
+        self.assertTrue(storage.delete_object(self.project_id, self.filename))
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.method, "DELETE")
+        self.assertIn("/storage/v1/object/nexora-private", request.full_url)
+        self.assertEqual(request.get_header("Apikey"), "sb_secret_test-secret")
+        self.assertEqual(json.loads(request.data.decode()), {"prefixes": [f"{self.project_id}/{self.filename}"]})
 
     @patch("app.storage.download_object", return_value=b"cloud-image")
     def test_materialize_downloads_only_missing_project_assets(self, mocked):

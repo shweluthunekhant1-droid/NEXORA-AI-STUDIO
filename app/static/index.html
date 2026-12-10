@@ -220,6 +220,15 @@ $('signOutButton').addEventListener('click', async () => {
 });
 
 async function load() {
+ if (!sessionToken) {
+  $('status').textContent = '● AUTHENTICATION REQUIRED';
+  $('projects').textContent = 'Studio access token ဖြင့် ဝင်ရောက်ပါ။';
+  ['image','video','voice','music'].forEach(name => {
+   const node = $('provider_' + name);
+   if (node) node.textContent = 'Sign in to check provider status';
+  });
+  return;
+ }
  try {
   const [health, agents] = await Promise.all([
    api('/health'), api('/agents')

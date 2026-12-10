@@ -1,12 +1,11 @@
 services:
   - type: web
     name: nexora-ai-studio-preview
-    runtime: python
+    runtime: docker
     plan: free
     region: singapore
     branch: feature/scene-image-upload
-    buildCommand: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: true
     envVars:
@@ -20,5 +19,13 @@ services:
         generateValue: true
       - key: NEXORA_ENABLE_EXTERNAL_PROVIDERS
         value: "false"
+      - key: NEXORA_STORAGE_BACKEND
+        value: "supabase"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "nexora-private"
       - key: NEXORA_DATA_DIR
         value: /tmp/nexora-data

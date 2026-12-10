@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
-  title: NEXORA AI STUDIO API
+  title: NEXORA AI STUDIO REST API
   version: 0.3.1
   description: >-
-    ChatGPT Actions interface for operating NEXORA AI STUDIO: create and edit
-    projects, inspect provider readiness, request explicitly confirmed media
-    generation, and render user-supplied media. ChatGPT provides the reasoning
-    and creative direction; NEXORA provides project storage and media workflows.
-    Local FFmpeg rendering is not itself AI video generation.
+    REST API contract for NEXORA AI STUDIO. This schema does not itself
+    connect a ChatGPT account, and the repository does not currently expose
+    a remote MCP server. It can support future eligible API clients.
+    NEXORA provides project storage and media workflows. Local FFmpeg
+    rendering is not itself AI video generation.
 servers:
   - url: https://nexora-provider-readiness-preview.onrender.com
     description: NEXORA provider-readiness preview; temporary storage only

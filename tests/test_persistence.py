@@ -74,6 +74,48 @@ class SupabasePersistenceTests(unittest.TestCase):
                 persistence.list_projects()
 
     @patch("app.persistence.urlopen")
+    def test_account_mode_does_not_take_over_another_users_conflicting_project_id(self, mocked):
+        import uuid
+        from app import identity
+        owner_id = str(uuid.uuid4())
+        project_id = str(uuid.uuid4())
+        token = identity.set_current_user(owner_id)
+        mocked.side_effect = [
+            FakeResponse(b"[]"),  # No project visible to this owner.
+            FakeResponse(b""),    # INSERT ignored because the global ID already exists.
+            FakeResponse(b"[]"),  # Still not visible to this owner.
+        ]
+        try:
+            with patch.dict(os.environ, {"NEXORA_AUTH_MODE": "supabase"}):
+                with self.assertRaisesRegex(persistence.PersistenceError, "already owned"):
+                    persistence.save_project({"id": project_id, "title": "Attempted takeover"})
+        finally:
+            identity.reset_current_user(token)
+        insert_request = mocked.call_args_list[1].args[0]
+        self.assertEqual(insert_request.method, "POST")
+        self.assertIn("resolution=ignore-duplicates", insert_request.get_header("Prefer"))
+        self.assertIn(f"owner_id=eq.{owner_id}", mocked.call_args_list[0].args[0].full_url)
+
+    @patch("app.persistence.urlopen")
+    def test_account_mode_updates_only_a_row_owned_by_current_user(self, mocked):
+        import uuid
+        from app import identity
+        owner_id = str(uuid.uuid4())
+        project_id = str(uuid.uuid4())
+        token = identity.set_current_user(owner_id)
+        owned = json.dumps([{"project_data": {"id": project_id, "owner_id": owner_id}}]).encode()
+        mocked.side_effect = [FakeResponse(owned), FakeResponse(b""), FakeResponse(owned)]
+        try:
+            with patch.dict(os.environ, {"NEXORA_AUTH_MODE": "supabase"}):
+                persistence.save_project({"id": project_id, "title": "Updated"})
+        finally:
+            identity.reset_current_user(token)
+        update_request = mocked.call_args_list[1].args[0]
+        self.assertEqual(update_request.method, "PATCH")
+        self.assertIn(f"id=eq.{project_id}", update_request.full_url)
+        self.assertIn(f"owner_id=eq.{owner_id}", update_request.full_url)
+
+    @patch("app.persistence.urlopen")
     def test_get_project_returns_json_project(self, mocked):
         mocked.return_value = FakeResponse(json.dumps([
             {"project_data": {"id": "project-1", "title": "Cloud"}}

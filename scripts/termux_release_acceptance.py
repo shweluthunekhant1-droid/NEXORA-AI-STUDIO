@@ -1,4 +1,4 @@
-""""Run hosted NEXORA cloud checks from Termux without exposing secrets."""
+"""Run hosted NEXORA cloud checks from Termux without exposing secrets."""
 import getpass
 import json
 import os
@@ -44,7 +44,7 @@ def main():
 
     print(f"Target service: {BASE_URL}")
     print("[1/4] Checking hosted health...")
-    status, _, body = request("/health")
+    _, _, body = request("/health")
     health = json.loads(body.decode("utf-8"))
     print(json.dumps(health, indent=2))
     expected = (

@@ -12,6 +12,10 @@ The personal Supabase project is provisioned in the Singapore region on the quot
 - Bucket maximum object size: 50 MiB (the Free-tier per-file ceiling).
 - No public Storage policies are created. The trusted backend must use a server-side secret key.
 
+## Dashboard access troubleshooting
+
+The configured project is `NEXORA-AI-STUDIO` (`mkttlxkvyealrncsyhuh`) and its owning Supabase organization is `viewplomwykxawjoytfm` (display name: `zionn9150-jpg's Org`). If the Supabase dashboard says "You don't have access to this project", first verify that the browser is signed into the Supabase account that is a member of that organization. A different GitHub display name or a connected GitHub integration does not by itself grant Supabase project membership. Open the project from the owning organization or ask an existing organization owner to invite the correct Supabase account. Do not create a replacement project or expose a secret key to resolve an account mismatch.
+
 ## Project metadata adapter
 
 The FastAPI backend now has an opt-in Supabase PostgREST adapter for project JSON:

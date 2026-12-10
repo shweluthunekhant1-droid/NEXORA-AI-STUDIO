@@ -65,7 +65,7 @@ The Studio now has a final-film readiness check and a separate verified-finalize
 - `POST /projects/{project_id}/finalize` refuses to finalize while a scene has no valid local visual asset, renders through FFmpeg, and runs ffprobe against the resulting MP4 before returning success.
 - The verification response includes container, video codec, dimensions, duration, file size, and whether an audio stream exists. If a project has valid audio tracks, finalization requires an audio stream in the MP4.
 - The UI exposes “Check Final Film Readiness” and “Render & Verify Final MP4”, and provides the verified MP4 link only after ffprobe succeeds.
-- Output mode is explicit: `ai_video_film` only when every scene has a generated video clip; image-only and mixed projects are labelled as slideshows/mixed media. Still images are never described as AI motion video.
+- Output mode is explicit: `ai_video_film` only when every scene has a completed Wan 2.2 clip with recorded Wan provenance; uploaded/unknown-origin clips are not labelled AI-generated. Image-only and mixed projects are labelled as slideshows/mixed media. Still images are never described as AI motion video.
 - Missing visual assets block the finalizer. The older preview export remains available separately.
 
 This is a real MP4 assembly and file-integrity gate, not proof that external AI engines are configured. Wan 2.2, Kokoro, and ACE-Step still require compatible private workers, installed model weights/voice packs, and successful live inference. CI can test mocked orchestration and FFmpeg/ffprobe tooling, but it cannot certify those remote workers without operator-provided endpoints and real output.

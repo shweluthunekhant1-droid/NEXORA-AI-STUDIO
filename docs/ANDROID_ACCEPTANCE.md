@@ -6,7 +6,7 @@ This is the manual device check for the private creator studio. It complements (
 
 The current Render preview URL is:
 
-`https://nexora-ai-studio.onrender.com`
+`https://nexora-provider-readiness-preview.onrender.com`
 
 The hosted acceptance runner uses this URL by default. If intentionally testing a different reviewed deployment, set `NEXORA_BASE_URL` in the local Termux environment. Never put credentials in that variable or in a URL.
 
@@ -23,8 +23,8 @@ If the status shows local modifications or untracked work you need, stop and bac
 
 ```bash
 git fetch origin
-git checkout feature/scene-image-upload
-git pull --ff-only origin feature/scene-image-upload
+git checkout feature/provider-integration-readiness-fix
+git pull --ff-only origin feature/provider-integration-readiness-fix
 git log -1 --oneline
 ```
 
@@ -95,7 +95,7 @@ read -s NEXORA_API_TOKEN
 export NEXORA_API_TOKEN
 curl --fail-with-body -sS -X POST \\
   -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
-  https://nexora-ai-studio.onrender.com/admin/storage-smoke
+  https://nexora-provider-readiness-preview.onrender.com/admin/storage-smoke
 unset NEXORA_API_TOKEN
 ```
 

@@ -1,16 +1,17 @@
 # NEXORA Official Production Release Gate
 
-**Audit date:** 2026-12-10  
-**Current service:** Render preview at https://nexora-ai-studio-preview-lfm4.onrender.com  
+**Audit date:** 2026-12-10 (refreshed after deploy 7f40789)  
+**Current service:** Render preview at https://nexora-ai-studio.onrender.com  
 **Deployed branch:** `feature/scene-image-upload`  
 **Release status:** NOT APPROVED FOR OFFICIAL PRODUCTION
 
 ## Evidence recorded
 
-- Latest provider integration commit: `30b677897968fa85ecc70c0b102f3d1118c88a92`.
+- Latest deployed commit: `7f407898df9e36cbdac4d66227451e972c3283d1` (release-gate documentation update).
+- Provider integration commit: `30b677897968fa85ecc70c0b102f3d1118c88a92`.
 - GitHub Actions Python CI for that commit: completed successfully.
-- Render deploy: `dep-dcd79hjm8hqs73e2ehrg`, status `live`.
-- Render service plan: `free`; this is a preview deployment.
+- Latest Render deploy: `dep-dcd7bu0jo6nc739b6fn0`, commit `7f407898df9e36cbdac4d66227451e972c3283d1`, status `live`.
+- Render service: `NEXORA-AI-STUDIO` (`srv-dcd4nrqvcj2c73bhl0f0`), plan `free`; this remains a preview deployment.
 - Hosted service logs show successful `/health` responses after deployment.
 - Supabase schema audit found four NEXORA tables; all have RLS enabled and no client policies. This is intentional while access remains server-only through the secret key.
 - Supabase security/performance/health checks completed. The only reported item was an informational RLS-enabled-without-policy lint notice on those four tables.

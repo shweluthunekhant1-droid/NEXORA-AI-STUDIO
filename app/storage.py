@@ -3,6 +3,7 @@
 The filesystem remains the default. Cloud mode uses only the server-side
 Supabase secret key and a private bucket; no public URLs are generated.
 """
+import json
 import os
 import re
 from pathlib import Path
@@ -168,3 +169,36 @@ def materialize_project_assets(project, assets_dir):
         temp.replace(destination)
         downloaded += 1
     return downloaded
+
+
+def delete_object(project_id, filename):
+    """Remove one object from the private bucket using the Storage remove API."""
+    if not persistence.supabase_enabled():
+        raise StorageError("Cloud media storage is not enabled.")
+    try:
+        safe_id = str(uuid.UUID(project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise StorageError("Invalid project ID for media storage.") from None
+    if not ASSET_NAME.fullmatch(str(filename)):
+        raise StorageError("Invalid media filename.")
+    base, key, bucket = _config()
+    body = json.dumps({"prefixes": [f"{safe_id}/{filename}"]}).encode("utf-8")
+    request = Request(
+        f"{base}/storage/v1/object/{quote(bucket, safe='')}",
+        data=body,
+        headers={
+            "apikey": key,
+            **({"Authorization": "Bearer " + key} if not key.startswith("sb_secret_") else {}),
+            "Content-Type": "application/json",
+        },
+        method="DELETE",
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            response.read()
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise StorageError(f"Private media deletion failed (HTTP {exc.code}).") from None
+    except (URLError, TimeoutError, OSError):
+        raise StorageError("Private media storage is temporarily unreachable.") from None
+    return True

@@ -53,9 +53,12 @@
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video-worker/readiness");
         if (result.status === "preflight_passed") {
-          status(videoStatus, "Worker reachable · GPU detected (" + result.gpu_count + ") · queue " + result.queue_running + " running / " + result.queue_pending + " pending. Model weights and live generation are not yet verified.");
+          status(videoStatus, "Worker reachable · GPU detected (" + result.gpu_count + ") · workflow nodes and selected model files found · queue " + result.queue_running + " running / " + result.queue_pending + " pending. A real generation test is still required; weights and video output are not yet verified.");
         } else {
-          status(videoStatus, "Worker reachable, but no GPU was detected. Video generation is not ready on this worker.");
+          const missingNodes = (result.missing_nodes || []).join(", ");
+          const missingModels = (result.missing_models || []).map(item => item.selected).join(", ");
+          const detail = missingNodes ? " Missing nodes: " + missingNodes + "." : (missingModels ? " Missing model files: " + missingModels + "." : "");
+          status(videoStatus, "Worker preflight blocked: " + result.status + "." + detail + " No video job was submitted.");
         }
       } catch (error) { status(videoStatus, "Worker preflight failed: " + error.message); }
     });

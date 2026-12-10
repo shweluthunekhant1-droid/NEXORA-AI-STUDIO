@@ -1,0 +1,43 @@
+# NEXORA Round 4 — AI Film Pipeline
+
+## What this round connects
+
+The Studio already has project script drafts, scene image generation, scene asset storage, subtitle SRT export, and FFmpeg MP4 rendering. Round 4 connects the Round 3 self-hosted video, voice, and music adapters to those existing project assets.
+
+### Workflow
+1. Create/edit the project and scenes.
+2. Generate or review the script draft with the existing Ollama endpoint; check scene narration and subtitle text before production.
+3. Generate scene images through the existing ComfyUI image endpoint.
+4. Generate a Wan 2.2 clip per selected scene. The job is stored in the project and the completed MP4/WebM is validated and attached to that scene.
+5. Generate the Kokoro voiceover from reviewed narration text; the WAV is validated and saved as the project's voiceover track.
+6. Queue ACE-Step original music. Poll until completed, retrieve its returned audio file through the fixed ACE-Step /v1/audio endpoint, validate the audio signature, and save it as the project's music track.
+7. Generate/download the SRT subtitle draft and review it. Burn subtitles into the final render when selected.
+8. Use the existing Export Video action (POST /projects/{project_id}/render). The existing renderer prefers a scene's generated video clip over its still image, mixes voiceover/music, and can burn subtitles into the MP4.
+
+## New API routes
+
+- POST /projects/{project_id}/ai/video — body: {"scene_number": 1, "prompt": "..."}; queues Wan video generation.
+- GET /projects/{project_id}/ai/video/{request_id} — polls, validates, stores and attaches the completed clip.
+- POST /projects/{project_id}/ai/voice — body: {"text": "...", "voice": "..."}; creates and saves the voiceover track.
+- POST /projects/{project_id}/ai/music — body: {"prompt": "...", "duration_seconds": 30}; queues ACE-Step music.
+- GET /projects/{project_id}/ai/music/{request_id} — polls, retrieves, validates and saves the completed music track.
+- GET /projects/{project_id}/ai/film/jobs — lists the recent project media jobs.
+- GET /studio-round4.js — serves the added Studio controls.
+
+The Round 4 panel is inserted into the Studio page. The previous paid-provider panel is hidden in the UI; external/paid provider switches remain off. Existing manual upload controls remain available.
+
+## Output and storage limits
+
+- Generated video: MP4/WebM only, maximum 100 MiB in local storage; Supabase private bucket currently caps each object at 50 MiB.
+- Generated voice/music: supported audio signatures only, maximum 25 MiB.
+- All assets are stored under the project's existing private/local asset system and referenced from the project document.
+- ACE-Step result URLs are never opened as arbitrary external URLs. NEXORA accepts only the relative /v1/audio?path=... route and downloads from the already configured operator endpoint.
+
+## Runtime prerequisites and honest status
+
+- Ollama, ComfyUI with approved image and Wan workflows, Kokoro with an installed supported voice, and ACE-Step must be installed on operator-controlled endpoints.
+- Each configured endpoint must use HTTPS, except localhost HTTP during development.
+- Wan and ACE-Step require substantial inference compute. Render Free and an Android phone are not treated as GPU workers.
+- Kokoro's published language set does not list Burmese. Do not select it for Burmese narration unless a separately validated compatible voice engine is added.
+- No models are downloaded by this app. No public inference service is presumed free. No paid provider fallback is enabled.
+- This PR adds the integration path and tests. It does not configure a GPU worker or prove live inference; final acceptance requires running the CI suite and a real end-to-end generation test against operator-owned endpoints.

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Static and JavaScript syntax checks for the phone-first NEXORA Studio UI."""
+from html.parser import HTMLParser
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = ROOT / "app" / "static" / "index.html"
+
+
+class InlineScripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_script = False
+        self.current = []
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "script":
+            attrs = dict(attrs)
+            self.in_script = not bool(attrs.get("src"))
+            self.current = []
+
+    def handle_data(self, data):
+        if self.in_script:
+            self.current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "script" and self.in_script:
+            self.scripts.append("".join(self.current))
+            self.current = []
+            self.in_script = False
+
+
+def main():
+    source = HTML.read_text(encoding="utf-8")
+    required_ids = (
+        "dashboardOverview", "metricProjects", "metricScenes", "metricStorage",
+        "metricProviders", "projectSearch", "createProjectPanel", "projectsPanel",
+        "details", "scenes", "renderMessage", "separateExports",
+        "generationStatus", "providerStatusPanel",
+    )
+    missing = [item for item in required_ids if f'id="{item}"' not in source]
+    if missing:
+        raise SystemExit("FAIL: missing Studio UI elements: " + ", ".join(missing))
+
+    required_routes = (
+        "/health", "/providers", "/projects", "/scenes/",
+        "/image", "/video", "/audio/", "/render", "/renders/",
+    )
+    missing_routes = [route for route in required_routes if route not in source]
+    if missing_routes:
+        raise SystemExit("FAIL: missing UI/API route wiring: " + ", ".join(missing_routes))
+
+    if "Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်" in source:
+        raise SystemExit("FAIL: UI still overstates storage health as a completed round-trip test.")
+
+    parser = InlineScripts()
+    parser.feed(source)
+    if not parser.scripts:
+        raise SystemExit("FAIL: no inline Studio JavaScript was found.")
+
+    node = shutil.which("node")
+    if not node:
+        print("SKIP: Node.js is unavailable; HTML contract checks passed.")
+        return 0
+
+    with tempfile.TemporaryDirectory(prefix="nexora-ui-check-") as temp:
+        for index, code in enumerate(parser.scripts, start=1):
+            path = Path(temp) / f"inline-{index}.js"
+            path.write_text(code, encoding="utf-8")
+            result = subprocess.run(
+                [node, "--check", str(path)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            if result.returncode:
+                print(result.stdout, end="")
+                print(result.stderr, end="", file=sys.stderr)
+                raise SystemExit(f"FAIL: inline JavaScript block {index} has a syntax error.")
+
+    print(f"PASS: {len(required_ids)} UI elements, {len(required_routes)} API route markers, "
+          f"and {len(parser.scripts)} inline JavaScript blocks checked.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

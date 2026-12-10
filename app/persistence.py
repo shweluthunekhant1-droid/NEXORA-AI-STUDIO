@@ -58,6 +58,16 @@ def _request(method, table, payload=None, query=None):
         raise PersistenceError("Supabase returned an invalid response.") from None
 
 
+def health_check():
+    """Verify that the configured server key can read the NEXORA database."""
+    rows = _request("GET", "nexora_projects", query={
+        "select": "id", "limit": "1",
+    })
+    if not isinstance(rows, list):
+        raise PersistenceError("Supabase returned an unexpected health-check response.")
+    return True
+
+
 def get_project(project_id):
     rows = _request("GET", "nexora_projects", query={
         "id": f"eq.{project_id}", "select": "project_data", "limit": "1",

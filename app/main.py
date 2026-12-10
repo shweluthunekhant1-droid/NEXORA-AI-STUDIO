@@ -446,8 +446,7 @@ async def upload_scene_video(
 @app.get("/projects/{project_id}/video-assets/{filename}")
 def get_project_video(project_id: str, filename: str):
     path = project_path(project_id)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Project not found")
+    read_project(path)
     if not re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov|webm|mkv)", filename):
         raise HTTPException(status_code=400, detail="Invalid video filename")
     asset = ASSETS / str(uuid.UUID(project_id)) / filename
@@ -500,8 +499,7 @@ async def upload_project_audio(
 @app.get("/projects/{project_id}/audio-assets/{filename}")
 def get_project_audio(project_id: str, filename: str, download: bool = False):
     path = project_path(project_id)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Project not found")
+    read_project(path)
     if not re.fullmatch(r"[a-f0-9]{32}\.(mp3|wav|ogg|flac|m4a|aac)", filename):
         raise HTTPException(status_code=400, detail="Invalid audio filename")
     asset = ASSETS / str(uuid.UUID(project_id)) / filename
@@ -514,8 +512,7 @@ def get_project_audio(project_id: str, filename: str, download: bool = False):
 @app.get("/projects/{project_id}/assets/{filename}")
 def get_scene_asset(project_id: str, filename: str):
     path = project_path(project_id)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Project not found")
+    read_project(path)
 
     if not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", filename):
         raise HTTPException(status_code=400, detail="Invalid asset filename")

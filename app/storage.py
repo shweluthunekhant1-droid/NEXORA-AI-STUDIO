@@ -16,9 +16,9 @@ from app import persistence
 MAX_OBJECT_SIZE = 50 * 1024 * 1024
 ASSET_NAME = re.compile(r"^[a-f0-9]{32}\.(?:jpg|png|webp|mp4|mov|webm|mkv|mp3|wav|ogg|flac|m4a|aac)$")
 ASSET_URLS = (
-    ("image", re.compile(r"^/projects/([0-9a-f-]{36})/assets/([a-f0-9]{32}\.(?:jpg|png|webp))$")),
-    ("video", re.compile(r"^/projects/([0-9a-f-]{36})/video-assets/([a-f0-9]{32}\.(?:mp4|mov|webm|mkv))$")),
-    ("audio", re.compile(r"^/projects/([0-9a-f-]{36})/audio-assets/([a-f0-9]{32}\.(?:mp3|wav|ogg|flac|m4a|aac))$")),
+    ("image", re.compile(r"^/projects/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/assets/([a-f0-9]{32}\.(?:jpg|png|webp))$")),
+    ("video", re.compile(r"^/projects/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/video-assets/([a-f0-9]{32}\.(?:mp4|mov|webm|mkv))$")),
+    ("audio", re.compile(r"^/projects/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/audio-assets/([a-f0-9]{32}\.(?:mp3|wav|ogg|flac|m4a|aac))$")),
 )
 
 

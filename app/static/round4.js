@@ -169,6 +169,73 @@
     });
 
     panel.appendChild(el("hr"));
+
+    panel.appendChild(el("hr"));
+    panel.appendChild(el("strong", {}, "FINAL CHALLENGE · Film Production & MP4 Quality Check"));
+    panel.appendChild(el("p", {className:"muted"}, "Check every scene asset first. Finalize creates the MP4 with FFmpeg and verifies its video/audio streams using ffprobe before reporting success."));
+    const finalReadinessButton = el("button", {type:"button", className:"secondary"}, "Check Final Film Readiness");
+    const finalizeButton = el("button", {type:"button"}, "Render & Verify Final MP4");
+    const finalStatus = el("div", {className:"muted", role:"status"}, "Final film has not been checked.");
+    const finalLink = el("div", {className:"muted"});
+    panel.append(finalReadinessButton, finalizeButton, finalStatus, finalLink);
+    const renderOptions = () => ({
+      include_audio: document.getElementById("includeAudio")?.value !== "false",
+      video_style: document.getElementById("videoStyle")?.value || "cinematic",
+      platform_format: document.getElementById("platformFormat")?.value || "youtube_standard",
+      burn_subtitles: Boolean(document.getElementById("burnSubtitles")?.checked)
+    });
+    const readinessText = result => {
+      const warnings = (result.warnings || []).join(" ");
+      return "Readiness: " + result.status + " · " + result.output_mode +
+        " · scenes " + result.scene_count + " · motion-video scenes " + result.video_scene_count +
+        " · still-image scenes " + result.image_scene_count +
+        " · duration " + result.duration_seconds + "s." +
+        (result.missing_scene_numbers?.length ? " Missing visual assets in scenes: " + result.missing_scene_numbers.join(", ") + "." : "") +
+        (warnings ? " " + warnings : "");
+    };
+    finalReadinessButton.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id) return status(finalStatus, "Open a project before checking final film readiness.");
+      finalReadinessButton.disabled = true;
+      status(finalStatus, "Checking scene assets, audio tracks and subtitles...");
+      finalLink.replaceChildren();
+      try {
+        const options = renderOptions();
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/render/readiness?include_audio=" + String(options.include_audio));
+        status(finalStatus, readinessText(result));
+        finalizeButton.disabled = !result.can_render;
+      } catch (error) {
+        status(finalStatus, "Final film readiness check failed: " + error.message);
+        finalizeButton.disabled = true;
+      } finally { finalReadinessButton.disabled = false; }
+    });
+    finalizeButton.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id) return status(finalStatus, "Open a project before finalizing the film.");
+      finalizeButton.disabled = true;
+      status(finalStatus, "Rendering final MP4 with FFmpeg, then checking its streams with ffprobe...");
+      finalLink.replaceChildren();
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/finalize", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(renderOptions())
+        });
+        const check = result.verification || {};
+        status(finalStatus, "FINAL MP4 VERIFIED · " + result.output_mode +
+          " · " + check.width + "×" + check.height +
+          " · " + check.duration_seconds + "s · " + check.video_codec +
+          " · audio " + (check.has_audio ? "included" : "not included") +
+          " · " + result.size_bytes + " bytes.");
+        const link = el("a", {href:result.file, target:"_blank", rel:"noopener"}, "Open verified MP4");
+        link.style.cssText = "display:inline-block;margin-top:8px;color:#67e8d2;font-weight:700";
+        finalLink.appendChild(link);
+        if (typeof loadProjects === "function") await loadProjects();
+      } catch (error) {
+        status(finalStatus, "Final MP4 was not accepted: " + error.message);
+        finalizeButton.disabled = false;
+      }
+    });
+    finalizeButton.disabled = true;
     const subtitle = el("p", {className:"muted"}, "Next: generate or review the script and scene subtitles, then use the Studio's Export Video control below. Existing renderer combines scene clips, voiceover, music and optional burned-in subtitles.");
     panel.appendChild(subtitle);
     anchor.parentNode.insertBefore(panel, anchor);

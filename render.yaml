@@ -20,12 +20,6 @@ services:
       - key: NEXORA_ENABLE_EXTERNAL_PROVIDERS
         value: "false"
       - key: NEXORA_STORAGE_BACKEND
-        value: "supabase"
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SECRET_KEY
-        sync: false
-      - key: SUPABASE_STORAGE_BUCKET
-        value: "nexora-private"
+        value: "filesystem"
       - key: NEXORA_DATA_DIR
         value: /tmp/nexora-data

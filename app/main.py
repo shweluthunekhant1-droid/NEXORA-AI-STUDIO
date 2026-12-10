@@ -510,6 +510,7 @@ class OutputSettingsRequest(BaseModel):
     subtitle_language: str = Field(default="same", min_length=2, max_length=35)
     voiceover_language: str = Field(default="same", min_length=2, max_length=35)
     video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
+    platform_format: Literal["tiktok_reels", "youtube_shorts", "youtube_standard", "facebook_reels", "facebook_feed_square", "facebook_feed_portrait"] = "youtube_standard"
     include_audio: bool = True
     burn_subtitles: bool = False
 
@@ -517,6 +518,7 @@ class OutputSettingsRequest(BaseModel):
 class RenderRequest(BaseModel):
     include_audio: bool = True
     video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
+    platform_format: Literal["tiktok_reels", "youtube_shorts", "youtube_standard", "facebook_reels", "facebook_feed_square", "facebook_feed_portrait"] = "youtube_standard"
     burn_subtitles: bool = False
 
 
@@ -624,19 +626,22 @@ def create_render(project_id: str, request: RenderRequest | None = None):
         options = request or RenderRequest(
             include_audio=saved.get("include_audio", True),
             video_style=saved.get("video_style", "cinematic"),
+            platform_format=saved.get("platform_format", "youtube_standard"),
             burn_subtitles=saved.get("burn_subtitles", False)
         )
         output = render_project(
             project_id,
             include_audio=options.include_audio,
             style=options.video_style,
-            burn_subtitles=options.burn_subtitles
+            burn_subtitles=options.burn_subtitles,
+            platform_format=options.platform_format
         )
         return {
             "status": "rendered",
             "file": f"/renders/{project_id}?variant={'with-audio' if options.include_audio else 'video-only'}",
             "variant": "with-audio" if options.include_audio else "video-only",
             "video_style": options.video_style,
+            "platform_format": options.platform_format,
             "burn_subtitles": options.burn_subtitles,
             "size_bytes": output.stat().st_size
         }

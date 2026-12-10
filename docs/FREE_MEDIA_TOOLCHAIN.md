@@ -5,8 +5,8 @@ NEXORA installs and verifies these free system tools in GitHub Actions and inclu
 | Component | Purpose | Current integration |
 |---|---|---|
 | FFmpeg / ffprobe | Video rendering, media inspection, audio muxing | Used by the existing renderer |
-| ImageMagick | Image conversion and basic image operations | Local adapter in `app/media_tools.py`; covered by real CI integration tests; not yet exposed as a Studio UI action |
-| SoX | Audio conversion and normalization | Local adapter in `app/media_tools.py`; covered by real CI integration tests; not yet exposed as a Studio UI action |
+| ImageMagick | Image conversion and basic image operations | Runs during scene-image uploads: EXIF orientation correction, metadata stripping, and 2048px longest-edge cap; covered by CI integration tests |
+| SoX | Audio conversion and normalization | Studio offers a normalized WAV download for uploaded voiceover/music; original track is preserved; covered by API integration tests |
 | Fontconfig + Noto/DejaVu fonts | Subtitle font discovery and multilingual rendering | Used by FFmpeg subtitle rendering |
 
 ## GitHub Actions
@@ -29,10 +29,10 @@ The Dockerfile installs the same media utilities into the NEXORA application ima
 ## Application adapter boundary
 
 `app/media_tools.py` provides local functions for:
-- converting an existing local image to PNG, JPEG, or WebP with a maximum dimension;
+- optimizing uploaded JPG/PNG/WebP scene images with orientation correction, metadata stripping, and a maximum 2048px longest edge;
 - normalizing an existing local audio file to PCM WAV.
 
-These functions do not yet run automatically during uploads and are not exposed as Studio UI actions. They are callable backend building blocks, not claims that the full user-facing workflow is complete.
+The Studio runs image optimization in the scene-image upload path when ImageMagick is installed. For voiceover/music, the Studio provides a **Download normalized WAV** action backed by `POST /projects/{project_id}/audio/{track_type}/normalize`. It returns a new WAV download and does not replace or modify the original uploaded track.
 
 ## Important AI-generation boundary
 

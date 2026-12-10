@@ -124,7 +124,7 @@ async def check(request: dict) -> dict:
             status_response.raise_for_status()
             status = status_response.json()
             result = None
-            if status.get("status") == "COMPLETED":
+            if status.get("status") == "COMPLETED" and not status.get("error"):
                 result_response = await client.get(response_url, headers=headers)
                 result_response.raise_for_status()
                 result = result_response.json()

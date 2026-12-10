@@ -137,7 +137,7 @@ async def enforce_api_auth(request: Request, call_next):
     auth_mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
     public_auth_paths = {
         "/auth/session", "/auth/signup", "/auth/login",
-        "/auth/logout", "/auth/refresh", "/auth/recover"
+        "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/config"
     }
     if request.url.path in public_auth_paths or not auth_required() and auth_mode != "supabase":
         return await call_next(request)
@@ -288,6 +288,12 @@ def auth_recover(request: RecoveryRequest):
         return identity.request_password_reset(request.email)
     except identity.IdentityError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.get("/auth/config")
+def auth_config():
+    mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
+    return {"mode": "account" if mode == "supabase" else "shared_token"}
 
 
 @app.get("/auth/me")

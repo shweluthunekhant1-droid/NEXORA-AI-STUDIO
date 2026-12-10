@@ -22,7 +22,7 @@ class SupabasePersistenceTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "NEXORA_STORAGE_BACKEND": "supabase",
             "SUPABASE_URL": "https://example.supabase.co",
-            "SUPABASE_SECRET_KEY": "server-only-test-secret",
+            "SUPABASE_SECRET_KEY": "sb_secret_test-secret",
         })
         self.env.start()
 
@@ -36,7 +36,7 @@ class SupabasePersistenceTests(unittest.TestCase):
         request = mocked.call_args.args[0]
         self.assertEqual(request.method, "POST")
         self.assertIn("on_conflict=id", request.full_url)
-        self.assertEqual(request.get_header("Apikey"), "server-only-test-secret")
+        self.assertEqual(request.get_header("Apikey"), "sb_secret_test-secret")
         self.assertIsNone(request.get_header("Authorization"))
         self.assertEqual(json.loads(request.data.decode())["project_data"]["title"], "Test")
 

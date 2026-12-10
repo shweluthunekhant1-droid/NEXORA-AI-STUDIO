@@ -39,7 +39,8 @@ class PrivateStorageTests(unittest.TestCase):
         request = mocked.call_args.args[0]
         self.assertEqual(request.method, "POST")
         self.assertIn("/storage/v1/object/nexora-private/", request.full_url)
-        self.assertEqual(request.get_header("Authorization"), "Bearer server-only-test-secret")
+        self.assertEqual(request.get_header("Apikey"), "server-only-test-secret")
+        self.assertIsNone(request.get_header("Authorization"))
         self.assertEqual(result, f"{self.project_id}/{self.filename}")
 
     @patch("app.storage.urlopen")

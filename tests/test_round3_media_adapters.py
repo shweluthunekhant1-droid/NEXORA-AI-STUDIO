@@ -102,7 +102,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
             async def get(self, url):
                 if url.endswith("/system_stats"): return FakeResponse({"devices": [{"type": "cpu", "vram_total": 0}]})
                 if url.endswith("/queue"): return FakeResponse({"queue_running": [], "queue_pending": []})
-                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}})
+                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}}})
         env = {
             "NEXORA_WAN_BASE_URL": "https://worker.example",
             "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}}),
@@ -166,7 +166,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
                     return Response({"devices": [{"type": "cuda", "vram_total": 16 * 1024 ** 3}]})
                 if url.endswith("/queue"):
                     return Response({"queue_running": [], "queue_pending": []})
-                return Response({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {}]}}})
+                return Response({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {}]}}}})
         env = {
             "NEXORA_WAN_BASE_URL": "https://worker.example",
             "NEXORA_WAN_WORKFLOW_JSON": json.dumps({

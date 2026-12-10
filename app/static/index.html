@@ -181,9 +181,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
 const $ = id => document.getElementById(id);
 let activeProjectId = null;
 let activeProjectLanguage = 'und';
+// Keep the access token only in this page's memory as a fallback for browsers
+// that accept the login response but do not persist/send the HttpOnly cookie.
+let sessionToken = '';
 
 async function api(path, options={}) {
- const response = await fetch(path, {...options, credentials:"same-origin"});
+ const headers = new Headers(options.headers || {});
+ if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
+ const response = await fetch(path, {...options, headers, credentials:"same-origin"});
  if (!response.ok) throw new Error(await response.text());
  return response.json();
 }
@@ -195,6 +200,7 @@ $('authForm').addEventListener('submit', async e => {
  $('authMessage').textContent = 'Checking access token...';
  try {
   await api('/auth/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
+  sessionToken = token;
   $('authToken').value = '';
   $('authMessage').textContent = 'Studio unlocked for this browser session.';
   await load();
@@ -204,6 +210,7 @@ $('authForm').addEventListener('submit', async e => {
 });
 $('signOutButton').addEventListener('click', async () => {
  try { await api('/auth/session', {method:'DELETE'}); } catch (_) {}
+ sessionToken = '';
  $('authMessage').textContent = 'Signed out. Refresh the page to lock the studio.';
  $('details').hidden = true;
  $('projects').textContent = 'Sign in to view projects.';

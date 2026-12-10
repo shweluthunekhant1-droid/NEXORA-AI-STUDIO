@@ -3,7 +3,7 @@ import unittest
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 
 
-class AudioSignatureTests(unittest.TestCase):
+class MediaSignatureTests(unittest.TestCase):
     def test_detects_supported_audio_signatures(self):
         samples = {
             "mp3": b"ID3" + b"\x00" * 16,
@@ -20,10 +20,10 @@ class AudioSignatureTests(unittest.TestCase):
 
     def test_detects_supported_video_container_signatures(self):
         samples = {
-            "mp4": b"\\x00\\x00\\x00\\x18ftypisom" + b"\\x00" * 8,
-            "mov": b"\\x00\\x00\\x00\\x18ftypqt  " + b"\\x00" * 8,
-            "webm": b"\\x1a\\x45\\xdf\\xa3" + b"\\x00" * 8 + b"webm",
-            "mkv": b"\\x1a\\x45\\xdf\\xa3" + b"\\x00" * 12,
+            "mp4": b"\x00\x00\x00\x18ftypisom" + b"\x00" * 8,
+            "mov": b"\x00\x00\x00\x18ftypqt  " + b"\x00" * 8,
+            "webm": b"\x1a\x45\xdf\xa3" + b"\x00" * 8 + b"webm",
+            "mkv": b"\x1a\x45\xdf\xa3" + b"\x00" * 12,
         }
         for expected, sample in samples.items():
             with self.subTest(expected=expected):

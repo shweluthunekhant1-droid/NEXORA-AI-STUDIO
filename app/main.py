@@ -109,7 +109,7 @@ app = FastAPI(
 
 @app.middleware("http")
 async def enforce_api_auth(request: Request, call_next):
-    if request.url.path in PUBLIC_PATHS:
+    if request.url.path in {"/", "/health", "/studio"}:
         return await call_next(request)
     client_host = request.client.host if request.client else "unknown"
     limit, bucket = _rate_limit_for_path(request.url.path)
@@ -119,7 +119,7 @@ async def enforce_api_auth(request: Request, call_next):
             headers={"Retry-After": str(RATE_WINDOW_SECONDS)},
             content={"detail": "Too many requests. Please wait before trying again."}
         )
-    if not auth_required():
+    if request.url.path == "/auth/session" or not auth_required():
         return await call_next(request)
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if len(configured_token) < 32:

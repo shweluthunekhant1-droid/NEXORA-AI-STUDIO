@@ -179,6 +179,17 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <div id="openImageStatus" class="muted" role="status">ComfyUI endpoint မချိတ်ရသေးပါက အသုံးမပြုနိုင်ပါ။</div>
    <img id="openImagePreview" alt="Generated scene image" hidden style="max-width:100%;border-radius:12px;margin-top:10px">
   </div>
+  <div class="agent" id="aiFilmPipelinePanel" style="margin:14px 0;border-color:rgba(103,232,210,.45)">
+   <strong style="color:var(--mint)">၄။ NEXORA Full AI Film Pipeline · Script → Video → Voice → Music → MP4</strong>
+   <p class="muted">Self-hosted open-source engines များချိတ်ထားမှသာ generation စတင်မည်။ Paid fallback မရှိပါ။ Wan 2.2 အတွက် GPU worker လိုအပ်ပြီး Kokoro Voice အတွက် support လုပ်သောဘာသာစကားကိုသာ သုံးနိုင်သည်။</p>
+   <label>Original instrumental music prompt</label>
+   <textarea id="filmMusicPrompt" maxlength="2000">Original cinematic instrumental score, emotional orchestral atmosphere, no vocals, no copyrighted melody.</textarea>
+   <button type="button" onclick="startOpenSourceFilmPipeline()">Start Full AI Film</button>
+   <button type="button" class="secondary" id="filmPipelinePollButton" onclick="pollOpenSourceFilmPipeline()" disabled>Check Progress / Build MP4</button>
+   <div id="filmPipelineStatus" class="muted" role="status" aria-live="polite">Pipeline မစရသေးပါ။</div>
+   <div id="filmPipelineStages" class="muted"></div>
+   <div id="filmPipelineOutput"></div>
+  </div>
   <div class="agent" id="aiGenerationPanel" style="margin:14px 0;border-color:rgba(167,139,250,.35)">
    <strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong>
    <p class="muted">Image, video, voice နှင့် music ကို server-side provider မှ ဖန်တီးနိုင်ရန်။ Provider key နှင့် billing ခွင့်ပြုချက် မပြည့်စုံပါက request မပို့ပါ။ Request တစ်ကြိမ်စီအတွက် ကုန်ကျနိုင်ကြောင်း အတည်ပြုရန် လိုအပ်သည်။</p>
@@ -313,7 +324,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
 const $ = id => document.getElementById(id);
 let activeProjectId = null;
 let activeProjectLanguage = 'und';
-let activeGenerationJob = null;
+let activeGenerationJob = null;\nlet activeFilmPipelineId = null;
 // Shared-token fallback is held in memory only. Account sessions use HttpOnly cookies.
 let sessionToken = '';
 let sessionActive = false;
@@ -718,19 +729,13 @@ async function openProject(id) {
    openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
   }
  }
- const openImageScene = $('openImageScene');
- if (openImageScene) {
-  openImageScene.replaceChildren(new Option('Choose a scene', ''));
-  for (const scene of (p.scenes || [])) {
-   openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
-  }
- }
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
  await loadScriptDraft();
  await loadAudioTracks();
  await loadOutputSettings();
  await loadProviderJobs();
+ await loadOpenSourceFilmPipeline();
  updateSubtitleDownloadLink();
  $('details').scrollIntoView({behavior:'smooth'});
 }
@@ -826,6 +831,94 @@ async function pollOpenSourceImage() {
   }
  } catch (e) {
   $('openImageStatus').textContent = 'Image status မရပါ: ' + e.message;
+ }
+}
+
+
+
+function renderFilmPipeline(pipeline) {
+ if (!pipeline) {
+  $('filmPipelineStatus').textContent = 'Pipeline မစရသေးပါ။';
+  $('filmPipelineStages').textContent = '';
+  $('filmPipelinePollButton').disabled = true;
+  $('filmPipelineOutput').replaceChildren();
+  return;
+ }
+ activeFilmPipelineId = pipeline.pipeline_id || activeFilmPipelineId;
+ $('filmPipelineStatus').textContent = 'Pipeline: ' + (pipeline.status || 'unknown') +
+  ' · Script: ' + (pipeline.script_status || '—') +
+  ' · Voice: ' + (pipeline.voice_status || '—') +
+  ' · Music: ' + (pipeline.music_status || '—') +
+  ' · Final MP4: ' + (pipeline.render_status || '—');
+ const images = (pipeline.image_jobs || []).map(job =>
+  'Image ' + job.scene_number + ': ' + job.status
+ ).join(' · ');
+ const scenes = (pipeline.video_jobs || []).map(job =>
+  'Video ' + job.scene_number + ': ' + job.status
+ ).join(' · ');
+ $('filmPipelineStages').textContent = [images, scenes].filter(Boolean).join(' | ') +
+  ((pipeline.errors || []).length ? ' · ' + pipeline.errors.join(' | ') : '');
+ $('filmPipelinePollButton').disabled = !activeFilmPipelineId || ['completed','failed'].includes(pipeline.status);
+ $('filmPipelineOutput').replaceChildren();
+ if (pipeline.render_file) {
+  const video = document.createElement('video');
+  video.src = pipeline.render_file;
+  video.controls = true;
+  video.playsInline = true;
+  video.style.width = '100%';
+  video.style.maxHeight = '360px';
+  $('filmPipelineOutput').appendChild(video);
+  const link = document.createElement('a');
+  link.href = pipeline.render_file;
+  link.textContent = 'Open / Download Final MP4';
+  link.className = 'download-link';
+  $('filmPipelineOutput').appendChild(link);
+ }
+}
+
+async function loadOpenSourceFilmPipeline() {
+ if (!activeProjectId) return;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/ai/film');
+  renderFilmPipeline(result.pipeline);
+ } catch (e) {
+  $('filmPipelineStatus').textContent = 'Pipeline status unavailable: ' + e.message;
+ }
+}
+
+async function startOpenSourceFilmPipeline() {
+ if (!activeProjectId) return;
+ const prompt = $('filmMusicPrompt').value.trim();
+ if (prompt.length < 10) {
+  $('filmPipelineStatus').textContent = 'Music prompt အနည်းဆုံး ၁၀ လုံး ထည့်ပါ။';
+  return;
+ }
+ $('filmPipelineStatus').textContent = 'Engine configuration ကိုစစ်ပြီး AI jobs စတင်နေသည်...';
+ $('filmPipelinePollButton').disabled = true;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/ai/film', {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({music_prompt:prompt,music_duration_seconds:45})
+  });
+  renderFilmPipeline(result.pipeline);
+  $('filmPipelineStatus').textContent = result.message || 'Pipeline စတင်ပြီးပါပြီ။';
+  await loadProjects();
+ } catch (e) {
+  $('filmPipelineStatus').textContent = 'Pipeline မစတင်နိုင်ပါ။ ' + e.message;
+ }
+}
+
+async function pollOpenSourceFilmPipeline() {
+ if (!activeProjectId || !activeFilmPipelineId) return;
+ $('filmPipelineStatus').textContent = 'Video / Music jobs ကို စစ်ဆေးပြီး Final MP4 ကို ပြင်ဆင်နေသည်...';
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) +
+   '/ai/film/' + encodeURIComponent(activeFilmPipelineId));
+  renderFilmPipeline(result.pipeline);
+  await loadProjects();
+ } catch (e) {
+  $('filmPipelineStatus').textContent = 'Pipeline စစ်ဆေးမှု မအောင်မြင်ပါ: ' + e.message;
  }
 }
 

@@ -27,6 +27,9 @@ from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
 )
+from app.providers.round3_media_adapters import (
+    submit_wan_video, get_wan_video, generate_kokoro_voice, submit_ace_music, get_ace_music_audio,
+)
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -675,6 +678,299 @@ async def check_open_source_image(project_id: str, request_id: str):
             "image_url": image_url, "size_bytes": len(data)}
 
 
+
+
+
+
+class OpenSourceFilmStartRequest(BaseModel):
+    music_prompt: str = Field(
+        default="Original cinematic instrumental score, emotional orchestral atmosphere, no vocals, no copyrighted melody.",
+        min_length=10, max_length=2000
+    )
+    music_duration_seconds: int = Field(default=45, ge=10, le=180)
+
+
+def _store_pipeline_media(project_id: str, data: bytes, extension: str, capability: str) -> str:
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+        raise RuntimeError("Generated media exceeds the private cloud storage per-file limit.")
+    if capability == "video":
+        content_type = VIDEO_TYPES[extension]
+        local_path = f"/projects/{safe_id}/video-assets/{filename}"
+    elif capability == "image":
+        content_type = "image/jpeg" if extension == "jpg" else f"image/{extension}"
+        local_path = f"/projects/{safe_id}/assets/{filename}"
+    else:
+        content_type = AUDIO_TYPES[extension]
+        local_path = f"/projects/{safe_id}/audio-assets/{filename}"
+    storage.upload_object(safe_id, filename, data, content_type)
+    (folder / filename).write_bytes(data)
+    return local_path
+
+
+def _pipeline_public_view(pipeline: dict) -> dict:
+    return {
+        "pipeline_id": pipeline.get("pipeline_id"),
+        "status": pipeline.get("status"),
+        "created_at": pipeline.get("created_at"),
+        "script_status": pipeline.get("script_status"),
+        "image_jobs": [
+            {key: item.get(key) for key in ("scene_number", "status", "image_url", "error")}
+            for item in pipeline.get("image_jobs", [])
+        ],
+        "video_jobs": [
+            {key: item.get(key) for key in ("scene_number", "status", "video_url", "error")}
+            for item in pipeline.get("video_jobs", [])
+        ],
+        "voice_status": pipeline.get("voice_status"),
+        "voice_error": pipeline.get("voice_error"),
+        "music_status": pipeline.get("music_status"),
+        "music_error": pipeline.get("music_error"),
+        "render_status": pipeline.get("render_status"),
+        "render_file": pipeline.get("render_file"),
+        "errors": pipeline.get("errors", [])[-8:],
+    }
+
+
+@app.post("/projects/{project_id}/ai/film")
+async def start_open_source_film_pipeline(project_id: str, request: OpenSourceFilmStartRequest):
+    """Start the full self-hosted script/video/voice/music production pipeline."""
+    path = project_path(project_id)
+    project = read_project(path)
+    scenes = project.get("scenes") or []
+    if not scenes or len(scenes) > 8:
+        raise HTTPException(status_code=422, detail="The full AI film pipeline requires 1 to 8 scenes.")
+    if project.get("ai_film_pipeline", {}).get("status") in {"queued", "processing"}:
+        raise HTTPException(status_code=409, detail="A film pipeline is already active for this project.")
+
+    catalog = open_source_engine_status().get("capabilities", {})
+    blockers = []
+    for capability in ("image", "video", "voice", "music"):
+        engines = catalog.get(capability, {}).get("engines", [])
+        if not engines or engines[0].get("status") != "configured_not_tested":
+            blockers.append(capability + " endpoint / required settings are not configured")
+    settings = project.get("output_settings") or {}
+    voice_language_value = str(settings.get("voiceover_language") or "").strip().lower()
+    if voice_language_value in {"", "same", "und"}:
+        voice_language_value = str(project.get("language") or "en").strip().lower()
+    voice_language = voice_language_value.split("-", 1)[0]
+    supported_voice_languages = {"en", "zh", "ja", "es", "fr", "hi", "it", "pt"}
+    if voice_language not in supported_voice_languages:
+        blockers.append("Kokoro does not list this voice language; supported-language narration is required")
+    if blockers:
+        raise HTTPException(status_code=409, detail={
+            "message": "Full pipeline preflight blocked; no generation requests were sent.",
+            "blockers": blockers,
+            "paid_fallback_enabled": False,
+        })
+
+    try:
+        script = build_script(project)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    for scene in scenes:
+        number = int(scene.get("scene", 0))
+        narration = next((item["text"] for item in script["narration"] if item["scene"] == number), "")
+        subtitle = next((item["text"] for item in script["subtitles"] if item["scene"] == number), "")
+        scene.setdefault("narration_text", narration)
+        scene.setdefault("subtitle_text", subtitle)
+    project["script"] = script
+    project["subtitle_srt"] = to_srt(script)
+
+    pipeline = {
+        "pipeline_id": uuid.uuid4().hex,
+        "status": "processing",
+        "created_at": int(time.time()),
+        "script_status": "completed",
+        "image_jobs": [],
+        "video_jobs": [],
+        "voice_status": "queued",
+        "music_status": "queued",
+        "render_status": "waiting_for_media",
+        "errors": [],
+    }
+    project["ai_film_pipeline"] = pipeline
+    save_project(path, project)
+
+    for scene in scenes:
+        number = int(scene.get("scene", 0))
+        prompt = ("Create a cinematic storyboard image. " + str(scene.get("purpose") or "") +
+                  ". Visual direction: " + str(scene.get("visual") or ""))[:3000]
+        job = {"scene_number": number, "status": "submitting"}
+        pipeline["image_jobs"].append(job)
+        save_project(path, project)
+        try:
+            job["provider_prompt_id"] = await submit_comfy_image(prompt)
+            job["status"] = "queued"
+        except OpenSourceAdapterError as exc:
+            job["status"] = "failed"
+            job["error"] = str(exc)[:300]
+            pipeline["errors"].append("Scene " + str(number) + " image: " + str(exc)[:200])
+        save_project(path, project)
+
+    narration_text = "\\n".join(item["text"] for item in script.get("narration", []))
+    try:
+        extension, voice_data = await generate_kokoro_voice(narration_text)
+        voice_url = _store_pipeline_media(project_id, voice_data, extension, "voice")
+        project.setdefault("audio", {})["voiceover"] = voice_url
+        pipeline["voice_status"] = "completed"
+        pipeline["voice_url"] = voice_url
+    except (OpenSourceAdapterError, OSError, RuntimeError, storage.StorageError) as exc:
+        pipeline["voice_status"] = "failed"
+        pipeline["voice_error"] = str(exc)[:300]
+        pipeline["errors"].append("Voice: " + str(exc)[:200])
+    save_project(path, project)
+
+    total_duration = sum(int(scene.get("duration_seconds", 5)) for scene in scenes)
+    music_duration = min(request.music_duration_seconds, max(10, min(180, total_duration)))
+    try:
+        pipeline["music_task_id"] = await submit_ace_music(request.music_prompt, music_duration)
+        pipeline["music_status"] = "queued"
+    except OpenSourceAdapterError as exc:
+        pipeline["music_status"] = "failed"
+        pipeline["music_error"] = str(exc)[:300]
+        pipeline["errors"].append("Music: " + str(exc)[:200])
+    save_project(path, project)
+    return {"status": pipeline["status"], "pipeline": _pipeline_public_view(pipeline),
+            "message": "Jobs submitted where configured. Poll the pipeline to collect outputs and render."}
+
+
+@app.get("/projects/{project_id}/ai/film")
+def get_open_source_film_pipeline(project_id: str):
+    project = read_project(project_path(project_id))
+    pipeline = project.get("ai_film_pipeline")
+    if not isinstance(pipeline, dict):
+        return {"status": "not_started", "pipeline": None}
+    return {"status": pipeline.get("status"), "pipeline": _pipeline_public_view(pipeline)}
+
+
+@app.get("/projects/{project_id}/ai/film/{pipeline_id}")
+async def poll_open_source_film_pipeline(project_id: str, pipeline_id: str):
+    if not re.fullmatch(r"[a-f0-9]{32}", pipeline_id):
+        raise HTTPException(status_code=400, detail="Invalid film pipeline ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    pipeline = project.get("ai_film_pipeline")
+    if not isinstance(pipeline, dict) or pipeline.get("pipeline_id") != pipeline_id:
+        raise HTTPException(status_code=404, detail="Film pipeline not found.")
+    if pipeline.get("status") in {"completed", "failed"}:
+        return {"status": pipeline["status"], "pipeline": _pipeline_public_view(pipeline)}
+
+    for job in pipeline.get("image_jobs", []):
+        if job.get("status") != "queued":
+            continue
+        try:
+            output = await get_comfy_image(job.get("provider_prompt_id", ""))
+            if output is None:
+                continue
+            extension, data = output
+            data = optimize_image_bytes(data, extension, max_dimension=2048)
+            image_url = _store_pipeline_media(project_id, data, extension, "image")
+            scene = next((item for item in project.get("scenes", [])
+                          if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+            if scene is None:
+                raise RuntimeError("Target scene no longer exists.")
+            scene["image"] = image_url
+            job["image_url"] = image_url
+            job["size_bytes"] = len(data)
+            job["status"] = "completed"
+            video_job = {"scene_number": job["scene_number"], "status": "submitting"}
+            pipeline["video_jobs"].append(video_job)
+            video_prompt = ("Animate this scene as a cinematic short video. " +
+                            str(scene.get("purpose") or "") + ". Visual direction: " +
+                            str(scene.get("visual") or ""))[:3000]
+            try:
+                video_job["provider_prompt_id"] = await submit_wan_video(video_prompt)
+                video_job["status"] = "queued"
+            except OpenSourceAdapterError as exc:
+                video_job["status"] = "failed"
+                video_job["error"] = str(exc)[:300]
+                pipeline["errors"].append("Scene " + str(job.get("scene_number")) + " video: " + str(exc)[:200])
+        except (OpenSourceAdapterError, MediaToolError, OSError, RuntimeError, storage.StorageError) as exc:
+            job["status"] = "failed"
+            job["error"] = str(exc)[:300]
+            pipeline["errors"].append("Scene " + str(job.get("scene_number")) + " image: " + str(exc)[:200])
+
+    for job in pipeline.get("video_jobs", []):
+        if job.get("status") != "queued":
+            continue
+        try:
+            output = await get_wan_video(job.get("provider_prompt_id", ""))
+            if output is None:
+                continue
+            extension, data = output
+            video_url = _store_pipeline_media(project_id, data, extension, "video")
+            scene = next((item for item in project.get("scenes", [])
+                          if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+            if scene is None:
+                raise RuntimeError("Target scene no longer exists.")
+            scene["video"] = video_url
+            job["video_url"] = video_url
+            job["size_bytes"] = len(data)
+            job["status"] = "completed"
+        except (OpenSourceAdapterError, OSError, RuntimeError, storage.StorageError) as exc:
+            job["status"] = "failed"
+            job["error"] = str(exc)[:300]
+            pipeline["errors"].append("Scene " + str(job.get("scene_number")) + " video: " + str(exc)[:200])
+
+    if pipeline.get("music_status") == "queued":
+        try:
+            music = await get_ace_music_audio(pipeline.get("music_task_id", ""))
+            if music is not None:
+                extension, data = music
+                music_url = _store_pipeline_media(project_id, data, extension, "music")
+                project.setdefault("audio", {})["music"] = music_url
+                pipeline["music_url"] = music_url
+                pipeline["music_status"] = "completed"
+                pipeline["music_size_bytes"] = len(data)
+        except (OpenSourceAdapterError, OSError, RuntimeError, storage.StorageError) as exc:
+            pipeline["music_status"] = "failed"
+            pipeline["music_error"] = str(exc)[:300]
+            pipeline["errors"].append("Music: " + str(exc)[:200])
+
+    save_project(path, project)
+    image_states = [job.get("status") for job in pipeline.get("image_jobs", [])]
+    video_states = [job.get("status") for job in pipeline.get("video_jobs", [])]
+    all_media_done = (
+        bool(image_states) and all(state == "completed" for state in image_states)
+        and bool(video_states) and all(state == "completed" for state in video_states)
+        and pipeline.get("voice_status") == "completed"
+        and pipeline.get("music_status") == "completed"
+    )
+    any_media_failed = (
+        any(state == "failed" for state in image_states)
+        or any(state == "failed" for state in video_states)
+        or pipeline.get("voice_status") == "failed"
+        or pipeline.get("music_status") == "failed"
+    )
+    if all_media_done and pipeline.get("render_status") != "completed":
+        try:
+            saved = project.get("output_settings") or {}
+            output = render_project(
+                project_id, include_audio=True,
+                style=saved.get("video_style", "cinematic"),
+                burn_subtitles=True,
+                platform_format=saved.get("platform_format", "youtube_standard"),
+            )
+            _persist_export_asset(path, project, "with-audio", output, "mp4", "video/mp4")
+            pipeline["render_status"] = "completed"
+            pipeline["render_file"] = f"/renders/{project_id}?variant=with-audio"
+            pipeline["status"] = "completed"
+        except Exception as exc:
+            pipeline["render_status"] = "failed"
+            pipeline["errors"].append("Final MP4 render: " + str(exc)[:250])
+            pipeline["status"] = "failed"
+    elif any_media_failed:
+        pipeline["status"] = "failed"
+        pipeline["render_status"] = "blocked"
+    else:
+        pipeline["status"] = "processing"
+    save_project(path, project)
+    return {"status": pipeline["status"], "pipeline": _pipeline_public_view(pipeline)}
 
 
 @app.get("/system")

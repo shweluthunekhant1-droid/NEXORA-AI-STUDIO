@@ -106,6 +106,8 @@ def _allow_request(key: str, limit: int, now: float | None = None) -> bool:
 
 
 def auth_required() -> bool:
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() == "supabase":
+        return True
     return os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -854,6 +856,7 @@ def create_render(project_id: str, request: RenderRequest | None = None):
 
 @app.post("/projects/{project_id}/audio-export")
 def create_audio_export(project_id: str):
+    read_project(project_path(project_id))
     try:
         output = render_audio_mix(project_id)
         return {
@@ -871,6 +874,7 @@ def create_audio_export(project_id: str):
 
 @app.get("/audio-renders/{project_id}")
 def get_audio_export(project_id: str):
+    read_project(project_path(project_id))
     try:
         safe_id = str(uuid.UUID(project_id))
     except ValueError:
@@ -887,6 +891,7 @@ def get_audio_export(project_id: str):
 
 @app.get("/renders/{project_id}")
 def get_render(project_id: str, variant: str = "with-audio"):
+    read_project(project_path(project_id))
     if variant not in {"with-audio", "video-only"}:
         raise HTTPException(status_code=400, detail="Invalid render variant")
     output = EXPORTS / f"{uuid.UUID(project_id)}-{variant}.mp4"

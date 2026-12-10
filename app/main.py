@@ -786,7 +786,7 @@ def normalize_project_audio(project_id: str, track_type: str):
     if not isinstance(audio_url, str):
         raise HTTPException(status_code=404, detail="Audio track not found")
     filename = audio_url.rsplit("/", 1)[-1]
-    if not re.fullmatch(r"[a-f0-9]{32}\\.(mp3|wav|ogg|flac|m4a|aac)", filename):
+    if not re.fullmatch(r"[a-f0-9]{32}\.(mp3|wav|ogg|flac|m4a|aac)", filename):
         raise HTTPException(status_code=400, detail="Invalid audio asset reference")
 
     source = ASSETS / str(uuid.UUID(project_id)) / filename

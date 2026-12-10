@@ -69,3 +69,15 @@ Branch: `feature/provider-integration-readiness-fix` (not deployed and not merge
 - GitHub Actions NEXORA Python CI run #231 passed on commit `6ef7c36a8684b8d4ba4c71bbfc228a6f0238250b`: 114 unit tests passed, 4 environment-dependent tests were skipped, Studio UI contract/JavaScript checks passed, and the PostgreSQL owner migration check passed.
 - Mocked tests cover successful fal queue submit parsing, invalid queue states, completed-job errors, provider-selection rejection, and the Studio readiness property. These tests do not call fal or prove that provider credentials work.
 - Live generation remains unverified because the preview has no configured `FAL_KEY`. Do not enable paid generation or deploy this branch as production based on code tests alone.
+
+
+## Durable export follow-up — 2026-12-10
+
+Branch: `feature/provider-integration-readiness-fix` (not deployed).
+
+- MP4 and audio export files are now uploaded to the private Supabase bucket when `NEXORA_STORAGE_BACKEND=supabase` is actually active. Project metadata records a validated private-object reference; download routes can restore the file into the ephemeral Render cache after a restart.
+- Replacing an export writes a new uniquely named object and updates project metadata before attempting to delete the previous object.
+- Export files are limited to the current private Storage adapter's 50 MiB per-object cap. Larger exports are rejected with HTTP 413 rather than silently relying on ephemeral Render disk.
+- Encrypted cloud backups now include generated MP4/M4A export objects as well as project-referenced image/video/audio assets. Restore validates the export references and restores those objects without overwriting existing project IDs.
+- Mocked tests cover export persistence, cache-loss recovery, size-limit rejection, invalid references, and export inclusion in encrypted backup/restore. These are not live Supabase tests.
+- CI must pass on the latest branch head before this change is considered validated. The Render preview still deploys `feature/scene-image-upload`; this follow-up has not been deployed.

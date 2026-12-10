@@ -3,10 +3,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.rendering import _resolve_font, _track_volume
+from app.rendering import _resolve_font, _subtitle_drawtext_filter, _track_volume
 
 
 class RenderingHelperTests(unittest.TestCase):
+    def test_subtitle_overlay_uses_textfile_and_bottom_safe_area(self):
+        result = _subtitle_drawtext_filter(
+            "/fonts/myanmar.ttf", "/tmp/subtitle_01.txt"
+        )
+        self.assertIn("textfile=/tmp/subtitle_01.txt", result)
+        self.assertIn("expansion=none", result)
+        self.assertIn("y=h-text_h-64", result)
+        self.assertIn("box=1", result)
+
     def test_music_is_not_attenuated_when_it_is_the_only_track(self):
         self.assertEqual(_track_volume("music", has_voiceover=False), "1.0")
 

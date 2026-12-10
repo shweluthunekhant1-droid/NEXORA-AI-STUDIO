@@ -475,7 +475,7 @@ async function loadOpenSourceEngines() {
     continue;
    }
    for (const engine of engines) {
-    const status = engine.status === 'endpoint_configured_not_tested'
+    const status = engine.status === 'configured_not_tested'
      ? 'Endpoint configured · not tested'
      : 'Catalog only · not connected';
     rows.push(labels[key] + ': ' + engine.name + ' — ' + status);
@@ -707,6 +707,13 @@ async function openProject(id) {
  for (const scene of (p.scenes || [])) {
   const option = new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene));
   sceneSelect.appendChild(option);
+ }
+ const openImageScene = $('openImageScene');
+ if (openImageScene) {
+  openImageScene.replaceChildren(new Option('Choose a scene', ''));
+  for (const scene of (p.scenes || [])) {
+   openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
+  }
  }
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();

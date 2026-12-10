@@ -29,7 +29,7 @@ def _split_story(idea: str, max_scenes: int = 12) -> list[str]:
 
     parts = [
         item.strip()
-        for item in re.split(r"(?<=[။!?])\s*|[\r\n]+", source)
+        for item in re.split(r"(?<=[။.!?])\s*|[\r\n]+", source)
         if item.strip()
     ]
 

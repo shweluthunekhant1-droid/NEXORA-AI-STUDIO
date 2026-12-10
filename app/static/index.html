@@ -102,7 +102,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   <p id="dashboardSummary" class="muted" role="status" aria-live="polite">Connecting to your private studio...</p>
  </section>
  <div class="panel" style="border-color:#806b3f"><strong style="color:var(--gold)">အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ</strong><p class="muted">AI Image / Video / Voice / Music ကို အလိုအလျောက်ဖန်တီးပေးနိုင်သည့် Provider မချိတ်ဆက်ရသေးပါ။ လက်ရှိမှာ ကိုယ်ပိုင်ပုံ၊ ဗီဒီယို၊ အသံဖိုင်များ Upload လုပ်ပြီး Scene ပြင်ဆင်နိုင်သည်။ MP4 Export သည် Server တွင် FFmpeg ရှိမှ အလုပ်လုပ်မည်။</p></div>
- <div class="panel" id="storageNotice" style="border-color:#8b7445"><strong style="color:var(--gold)" id="storageHeading">Cloud Storage အခြေအနေ စစ်ဆေးနေသည်</strong><p class="muted" id="storageMessage">Database နှင့် Private Media Bucket ချိတ်ဆက်မှုကို စစ်ဆေးနေသည်...</p></div>
+ <div class="panel" id="storageNotice" style="border-color:#8b7445"><strong style="color:var(--gold)" id="storageHeading">Cloud Storage အခြေအနေ စစ်ဆေးနေသည်</strong><p class="muted" id="storageMessage">Database နှင့် Private Media Bucket ချိတ်ဆက်မှုကို စစ်ဆေးနေသည်...</p><button type="button" class="secondary" id="cloudSmokeButton">Run Cloud Storage Test</button><p class="muted" id="cloudSmokeMessage" role="status" aria-live="polite">စမ်းသပ်မှုသည် ယာယီ Project နှင့် 1×1 ပုံကို အသုံးပြုပြီး အောင်မြင်ပါက အလိုအလျောက် ဖျက်ပေးမည်။</p></div>
 
  <details class="panel">
   <summary>နည်းပညာဆိုင်ရာ Agent အချက်အလက် (ရွေးချယ်ကြည့်ရန်)</summary>
@@ -271,6 +271,7 @@ let latestHealth = null;
 let latestProviders = null;
 
 $('projectSearch').addEventListener('input', renderProjectList);
+$('cloudSmokeButton').addEventListener('click', runCloudStorageSmoke);
 
 async function api(path, options={}) {
  const headers = new Headers(options.headers || {});
@@ -481,6 +482,31 @@ function updateDashboardMetrics() {
    'Cloud persistence is not verified. Render Free local files may be temporary.') +
   (security.external_generation_enabled ? ' External provider switches are enabled; each paid request still requires explicit confirmation.' :
    ' Paid AI generation is disabled; no provider request will be submitted.');
+}
+
+async function runCloudStorageSmoke() {
+ const button = $('cloudSmokeButton');
+ const message = $('cloudSmokeMessage');
+ button.disabled = true;
+ message.textContent = 'Cloud project write/read နှင့် private media upload/download စမ်းသပ်နေသည်...';
+ try {
+  const result = await api('/admin/storage-smoke', {method:'POST'});
+  const checks = result.checks || {};
+  const labels = [
+   ['project_write_read','Project cloud save/read'],
+   ['media_upload_download','Private media upload/download'],
+   ['asset_materialize','Media restore to render cache'],
+   ['cleanup','Temporary data cleanup']
+  ];
+  const details = labels.map(([key,label]) => label + ': ' + (checks[key] ? 'PASS' : 'FAIL')).join(' · ');
+  message.textContent = (result.status === 'passed' ? 'PASS — ' : 'FAILED — ') + details +
+   (result.errors && result.errors.length ? ' · ' + result.errors.join('; ') : '');
+  if (result.status === 'passed') await loadProjects();
+ } catch (error) {
+  message.textContent = 'Cloud storage test မအောင်မြင်ပါ: ' + error.message;
+ } finally {
+  button.disabled = false;
+ }
 }
 
 function escapeHtml(value) {

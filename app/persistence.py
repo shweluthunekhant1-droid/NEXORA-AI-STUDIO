@@ -130,5 +130,9 @@ def delete_project(project_id):
         safe_id = str(uuid.UUID(project_id))
     except (ValueError, TypeError, AttributeError):
         raise PersistenceError("Invalid project ID for deletion.") from None
-    _request("DELETE", "nexora_projects", query={"id": f"eq.{safe_id}"})
+    query = {"id": f"eq.{safe_id}"}
+    owner_id = _owner_scope()
+    if owner_id:
+        query["owner_id"] = f"eq.{owner_id}"
+    _request("DELETE", "nexora_projects", query=query)
     return True

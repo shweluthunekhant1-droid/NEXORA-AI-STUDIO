@@ -117,7 +117,7 @@ SESSION_COOKIE = "nexora_session"
 app = FastAPI(
     title="NEXORA AI STUDIO",
     description="Multi-agent AI media production studio",
-    version="0.3.0",
+    version="0.3.1",
     docs_url=None if auth_required() else "/docs",
     redoc_url=None if auth_required() else "/redoc",
     openapi_url=None if auth_required() else "/openapi.json"
@@ -389,7 +389,7 @@ class ProjectRequest(BaseModel):
 def home():
     return {
         "studio": "NEXORA AI STUDIO",
-        "version": "0.2.0",
+        "version": "0.3.1",
         "message": "Studio Core is running",
         "docs": "/docs" if not auth_required() else None
     }

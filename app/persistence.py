@@ -1,0 +1,90 @@
+"""Server-only Supabase PostgREST adapter for NEXORA project metadata."""
+import json
+import os
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+class PersistenceError(RuntimeError):
+    """Safe persistence error without leaking credentials or response bodies."""
+
+
+def backend_name():
+    value = os.environ.get("NEXORA_STORAGE_BACKEND", "filesystem").strip().lower()
+    if value not in {"filesystem", "supabase"}:
+        raise PersistenceError("Unsupported NEXORA_STORAGE_BACKEND setting")
+    return value
+
+
+def supabase_enabled():
+    return backend_name() == "supabase"
+
+
+def _config():
+    url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
+    if not url.startswith("https://") or not key:
+        raise PersistenceError("Supabase selected but SUPABASE_URL or SUPABASE_SECRET_KEY is missing.")
+    return url, key
+
+
+def _request(method, table, payload=None, query=None):
+    base, key = _config()
+    suffix = "?" + urlencode(query) if query else ""
+    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"apikey": key, "Authorization": "Bearer " + key, "Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    if method == "POST":
+        headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
+    request = Request(f"{base}/rest/v1/{table}{suffix}", data=body, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=15) as response:
+            raw = response.read()
+    except HTTPError as exc:
+        raise PersistenceError(f"Supabase request failed (HTTP {exc.code}); check Data API exposure and table grants.") from None
+    except (URLError, TimeoutError, OSError):
+        raise PersistenceError("Supabase is temporarily unreachable; cloud save did not complete.") from None
+    if not raw:
+        return None
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise PersistenceError("Supabase returned an invalid response.") from None
+
+
+def get_project(project_id):
+    rows = _request("GET", "nexora_projects", query={
+        "id": f"eq.{project_id}", "select": "project_data", "limit": "1",
+    })
+    if not rows:
+        return None
+    data = rows[0].get("project_data")
+    if not isinstance(data, dict):
+        raise PersistenceError("Stored project data has an invalid format.")
+    return data
+
+
+def list_projects():
+    rows = _request("GET", "nexora_projects", query={
+        "select": "project_data", "order": "updated_at.desc",
+    })
+    return [row["project_data"] for row in (rows or [])
+            if isinstance(row.get("project_data"), dict)]
+
+
+def save_project(project):
+    project_id = str(project.get("id", ""))
+    if not project_id:
+        raise PersistenceError("Project ID is required for cloud persistence.")
+    _request("POST", "nexora_projects", payload={
+        "id": project_id,
+        "title": str(project.get("title", "Untitled"))[:100],
+        "idea": str(project.get("idea", ""))[:3000],
+        "language": str(project.get("language", "en"))[:35],
+        "status": str(project.get("status", "draft"))[:40],
+        "project_data": project,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }, query={"on_conflict": "id"})

@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: nexora-ai-studio-preview
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feature/provider-integration-readiness-fix
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: NEXORA_REQUIRE_AUTH
+        value: "true"
+      - key: NEXORA_COOKIE_SECURE
+        value: "true"
+      - key: NEXORA_API_TOKEN
+        generateValue: true
+      - key: NEXORA_ENABLE_EXTERNAL_PROVIDERS
+        value: "false"
+      - key: NEXORA_ALLOW_PAID_GENERATION
+        value: "false"
+      - key: NEXORA_STORAGE_BACKEND
+        value: "filesystem"
+      - key: NEXORA_DATA_DIR
+        value: /tmp/nexora-data

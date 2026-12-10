@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+data/
+exports/
+backups/
+uploads/
+*.log
+.DS_Store
+
+# NEXORA local test and backup files
+*.bak
+.nexora-dashboard-check.js
+nexora-test.png

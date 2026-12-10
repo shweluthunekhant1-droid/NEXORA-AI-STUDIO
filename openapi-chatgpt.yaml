@@ -1,0 +1,517 @@
+openapi: 3.1.0
+info:
+  title: NEXORA AI STUDIO API
+  version: 0.3.1
+  description: >-
+    Authenticated API for managing NEXORA projects, drafting scripts,
+    checking production workflows, and rendering videos from supplied media.
+    Rendering currently uses local FFmpeg; this API does not claim to generate
+    original AI video footage.
+servers:
+  - url: https://nexora-ai-studio.onrender.com
+    description: NEXORA Render service
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: checkStudioHealth
+      summary: Check whether NEXORA is online
+      security: []
+      responses:
+        '200':
+          description: Studio health
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  studio: { type: string }
+                additionalProperties: true
+  /system:
+    get:
+      operationId: getStudioSystemStatus
+      summary: Get storage, rendering, and provider readiness
+      responses:
+        '200':
+          description: System status without exposing credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /providers:
+    get:
+      operationId: getAIProviderStatus
+      summary: Check configured AI provider readiness without exposing secrets
+      responses:
+        '200':
+          description: Provider readiness
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /agents:
+    get:
+      operationId: listStudioAgents
+      summary: List available production agents
+      responses:
+        '200':
+          description: Agent definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+  /projects:
+    get:
+      operationId: listProjects
+      summary: List existing studio projects
+      responses:
+        '200':
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+    post:
+      operationId: createProject
+      summary: Create a new video project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectRequest'
+      responses:
+        '200':
+          description: Created project and initial production plan
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProject
+      summary: Get project details and scenes
+      responses:
+        '200':
+          description: Project details
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{project_id}/scenes:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    put:
+      operationId: updateProjectScenes
+      summary: Save or update a project's scene plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneUpdate'
+      responses:
+        '200':
+          description: Saved scenes
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{project_id}/script/generate:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: generateProjectScript
+      summary: Generate a script draft from the project plan
+      responses:
+        '200':
+          description: Script draft
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{project_id}/script:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectScript
+      summary: Get the current script draft
+      responses:
+        '200':
+          description: Current script state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{project_id}/agents/run:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: runProjectWorkflowCheck
+      summary: Run the production readiness and agent workflow check
+      responses:
+        '200':
+          description: Workflow check results
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{project_id}/workflow:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectWorkflow
+      summary: Get the latest workflow check
+      responses:
+        '200':
+          description: Workflow state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{project_id}/generation/{capability}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [image, video, voice, music]
+    post:
+      operationId: startProviderGeneration
+      summary: Start an explicitly confirmed fal media generation job
+      description: >-
+        Submits a paid external provider request only when external providers
+        and paid generation are enabled on the server and confirm_paid_generation
+        is true. Video generation requires a publicly accessible HTTPS image_url.
+        The completed media is copied into the project's private storage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderGenerationRequest'
+      responses:
+        '200':
+          description: Provider job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Server authentication is required
+        '409':
+          description: External generation is disabled
+        '428':
+          description: Per-request paid-generation confirmation is missing
+        '503':
+          description: Provider is not configured or unavailable
+  /projects/{project_id}/generation/{capability}/{request_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [image, video, voice, music]
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getProviderGeneration
+      summary: Check a fal generation job and save its completed media
+      responses:
+        '200':
+          description: Queue status and saved media information
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Server authentication is required
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Provider status request failed
+  /projects/{project_id}/output-settings:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectOutputSettings
+      summary: Get video output settings
+      responses:
+        '200':
+          description: Output settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutputSettings'
+    put:
+      operationId: updateProjectOutputSettings
+      summary: Save video output settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutputSettings'
+      responses:
+        '200':
+          description: Saved output settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{project_id}/render:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: renderProjectVideo
+      summary: Render a video from uploaded scene media using FFmpeg
+      description: >-
+        This composes media already supplied to the project. It is not an
+        AI text-to-video generation endpoint. On Render Free, generated files
+        are temporary and may disappear when the instance restarts.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenderRequest'
+      responses:
+        '200':
+          description: Render result and relative download path
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          description: Render failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /renders/{project_id}:
+    get:
+      operationId: getRenderedMP4
+      summary: Download the rendered MP4 for a project
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: variant
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [with-audio, video-only]
+            default: with-audio
+      responses:
+        '200':
+          description: Rendered MP4 video
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: NEXORA_API_TOKEN
+  parameters:
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      description: UUID of the NEXORA project
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    ProjectRequest:
+      type: object
+      required: [title, idea]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        idea:
+          type: string
+          minLength: 1
+          maxLength: 3000
+        language:
+          type: string
+          default: en
+    SceneInput:
+      type: object
+      required: [scene, purpose, visual, duration_seconds]
+      properties:
+        scene:
+          type: integer
+        purpose:
+          type: string
+        visual:
+          type: string
+        duration_seconds:
+          type: integer
+          minimum: 1
+          maximum: 30
+        image:
+          type: [string, 'null']
+        subtitle_text:
+          type: [string, 'null']
+          maxLength: 2000
+        narration_text:
+          type: [string, 'null']
+          maxLength: 4000
+    SceneUpdate:
+      type: object
+      required: [scenes]
+      properties:
+        scenes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneInput'
+    OutputSettings:
+      type: object
+      properties:
+        subtitle_language:
+          type: string
+          minLength: 2
+          maxLength: 35
+          default: same
+        voiceover_language:
+          type: string
+          minLength: 2
+          maxLength: 35
+          default: same
+        video_style:
+          type: string
+          enum: [cinematic, documentary, clean, trailer, anime, noir]
+          default: cinematic
+        platform_format:
+          type: string
+          enum: [tiktok_reels, youtube_shorts, youtube_standard, facebook_reels, facebook_feed_square, facebook_feed_portrait]
+          default: youtube_standard
+        include_audio:
+          type: boolean
+          default: true
+        burn_subtitles:
+          type: boolean
+          default: false
+    RenderRequest:
+      type: object
+      properties:
+        include_audio:
+          type: boolean
+          default: true
+        video_style:
+          type: string
+          enum: [cinematic, documentary, clean, trailer, anime, noir]
+          default: cinematic
+        platform_format:
+          type: string
+          enum: [tiktok_reels, youtube_shorts, youtube_standard, facebook_reels, facebook_feed_square, facebook_feed_portrait]
+          default: youtube_standard
+        burn_subtitles:
+          type: boolean
+          default: false
+    ProviderGenerationRequest:
+      type: object
+      required: [prompt, confirm_paid_generation]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        confirm_paid_generation:
+          type: boolean
+          description: Must be true to confirm this may incur provider charges.
+        image_url:
+          type: string
+          format: uri
+          description: Required for video generation; must be HTTPS and publicly accessible to fal.
+        duration_seconds:
+          type: integer
+          minimum: 5
+          maximum: 180
+          default: 30
+        scene_number:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Optional scene to attach generated image or video to.
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+      additionalProperties: true
+  responses:
+    NotFound:
+      description: Project or resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true

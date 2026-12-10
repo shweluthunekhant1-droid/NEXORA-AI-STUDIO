@@ -1,0 +1,5 @@
+ffmpeg
+fontconfig
+fonts-dejavu-core
+fonts-noto-core
+fonts-noto-cjk

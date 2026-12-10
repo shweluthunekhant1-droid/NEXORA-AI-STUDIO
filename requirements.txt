@@ -1,0 +1,7 @@
+fastapi==0.115.12
+starlette==0.46.2
+uvicorn
+pydantic
+python-multipart
+httpx==0.28.1
+cryptography==44.0.3

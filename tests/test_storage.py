@@ -22,7 +22,7 @@ class PrivateStorageTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "NEXORA_STORAGE_BACKEND": "supabase",
             "SUPABASE_URL": "https://example.supabase.co",
-            "SUPABASE_SECRET_KEY": "server-only-test-secret",
+            "SUPABASE_SECRET_KEY": "sb_secret_test-secret",
             "SUPABASE_STORAGE_BUCKET": "nexora-private",
         })
         self.env.start()
@@ -39,7 +39,7 @@ class PrivateStorageTests(unittest.TestCase):
         request = mocked.call_args.args[0]
         self.assertEqual(request.method, "POST")
         self.assertIn("/storage/v1/object/nexora-private/", request.full_url)
-        self.assertEqual(request.get_header("Apikey"), "server-only-test-secret")
+        self.assertEqual(request.get_header("Apikey"), "sb_secret_test-secret")
         self.assertIsNone(request.get_header("Authorization"))
         self.assertEqual(result, f"{self.project_id}/{self.filename}")
 

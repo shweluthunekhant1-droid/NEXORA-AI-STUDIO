@@ -1163,6 +1163,17 @@ async def start_provider_generation(project_id: str, capability: Literal["image"
         raise HTTPException(status_code=409, detail="External providers are disabled. Configure both provider safety switches first.")
     if not request.confirm_paid_generation:
         raise HTTPException(status_code=428, detail="Explicit per-request paid-generation confirmation is required.")
+    readiness = provider_status()
+    capability_readiness = readiness.get("capabilities", {}).get(capability, {})
+    if (
+        readiness.get("external_generation_enabled") is not True
+        or capability_readiness.get("status") != "configured_not_tested"
+        or capability_readiness.get("provider") != "fal"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="The selected generation capability is not configured with the implemented fal provider.",
+        )
     path = project_path(project_id)
     project = read_project(path)
     if request.scene_number is not None and not any(

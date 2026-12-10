@@ -79,6 +79,10 @@ Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The rend
 ## Tests
 Run `python -m unittest discover -s tests -v`.
 
+## Supabase access model
+
+The four `nexora_*` tables intentionally have Row Level Security enabled with no `anon` or `authenticated` policies. This is a backend-only storage design: the FastAPI server uses `SUPABASE_SECRET_KEY` and the `service_role` grant. Never put that key in browser or mobile app code. Do not add broad authenticated-user policies until per-user ownership columns and authorization flows are implemented and tested. `nexora_projects.id` defaults to `gen_random_uuid()`; the application may still supply its own UUID when creating a project.
+
 ## Data protection operations
 The upload API applies a project asset quota and per-client request limits. These in-memory request limits are a basic single-process guard, not a replacement for shared edge rate limiting. Use the backup utility above for integrity-checked archive creation, verification, and restore into a separate empty path.
 

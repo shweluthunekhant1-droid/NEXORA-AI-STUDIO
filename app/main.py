@@ -23,6 +23,7 @@ from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status, fal_queue
+from app.providers.open_source_catalog import open_source_engine_status
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -540,6 +541,12 @@ def get_project(project_id: str):
 def providers():
     """Return provider readiness without exposing credentials or making requests."""
     return provider_status()
+
+
+@app.get("/engines")
+def open_source_engines():
+    """Return open-source engine candidates without probing or executing them."""
+    return open_source_engine_status()
 
 
 @app.get("/system")

@@ -200,3 +200,8 @@ The currently deployed Render service is a **preview**, not an official producti
 
 ### Release rule
 Do not announce or label this service as an official production release until every blocker above has evidence recorded and reviewed. A successful build, CI run, deployment, or health endpoint alone is not sufficient. Provider billing or paid hosting must be explicitly reviewed and approved by the responsible adult account owner; keep paid generation disabled until then.
+
+
+## Free / open-source AI engine foundation
+
+The authenticated-safe `GET /engines` endpoint lists candidate self-hosted engines without downloading models, contacting public APIs, or claiming they are ready. Candidates include Ollama with individually licensed LLMs, ComfyUI with individually licensed image checkpoints, Wan 2.2 for a suitable GPU worker, and Kokoro-82M for supported voice/language packs. Music generation remains unselected pending licence review. See `docs/FREE_AI_ENGINE_ROADMAP.md` for the four-round implementation plan. Paid generation remains disabled by default.

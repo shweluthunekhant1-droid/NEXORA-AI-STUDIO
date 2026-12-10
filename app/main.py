@@ -306,11 +306,13 @@ class OutputSettingsRequest(BaseModel):
     voiceover_language: str = Field(default="same", min_length=2, max_length=35)
     video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
     include_audio: bool = True
+    burn_subtitles: bool = False
 
 
 class RenderRequest(BaseModel):
     include_audio: bool = True
     video_style: Literal["cinematic", "documentary", "clean", "trailer", "anime", "noir"] = "cinematic"
+    burn_subtitles: bool = False
 
 
 @app.put("/projects/{project_id}/output-settings")
@@ -415,14 +417,21 @@ def create_render(project_id: str, request: RenderRequest | None = None):
         saved = project.get("output_settings") or {}
         options = request or RenderRequest(
             include_audio=saved.get("include_audio", True),
-            video_style=saved.get("video_style", "cinematic")
+            video_style=saved.get("video_style", "cinematic"),
+            burn_subtitles=saved.get("burn_subtitles", False)
         )
-        output = render_project(project_id, include_audio=options.include_audio, style=options.video_style)
+        output = render_project(
+            project_id,
+            include_audio=options.include_audio,
+            style=options.video_style,
+            burn_subtitles=options.burn_subtitles
+        )
         return {
             "status": "rendered",
             "file": f"/renders/{project_id}?variant={'with-audio' if options.include_audio else 'video-only'}",
             "variant": "with-audio" if options.include_audio else "video-only",
             "video_style": options.video_style,
+            "burn_subtitles": options.burn_subtitles,
             "size_bytes": output.stat().st_size
         }
     except FileNotFoundError as exc:

@@ -739,7 +739,7 @@ async def start_open_source_film_pipeline(project_id: str, request: OpenSourceFi
 
     catalog = open_source_engine_status().get("capabilities", {})
     blockers = []
-    for capability in ("video", "voice", "music"):
+    for capability in ("image", "video", "voice", "music"):
         engines = catalog.get(capability, {}).get("engines", [])
         if not engines or engines[0].get("status") != "configured_not_tested":
             blockers.append(capability + " endpoint / required settings are not configured")
@@ -784,18 +784,18 @@ async def start_open_source_film_pipeline(project_id: str, request: OpenSourceFi
 
     for scene in scenes:
         number = int(scene.get("scene", 0))
-        prompt = ("Create a cinematic short video clip. " + str(scene.get("purpose") or "") +
+        prompt = ("Create a cinematic storyboard image. " + str(scene.get("purpose") or "") +
                   ". Visual direction: " + str(scene.get("visual") or ""))[:3000]
         job = {"scene_number": number, "status": "submitting"}
-        pipeline["video_jobs"].append(job)
+        pipeline["image_jobs"].append(job)
         save_project(path, project)
         try:
-            job["provider_prompt_id"] = await submit_wan_video(prompt)
+            job["provider_prompt_id"] = await submit_comfy_image(prompt)
             job["status"] = "queued"
         except OpenSourceAdapterError as exc:
             job["status"] = "failed"
             job["error"] = str(exc)[:300]
-            pipeline["errors"].append("Scene " + str(number) + " video: " + str(exc)[:200])
+            pipeline["errors"].append("Scene " + str(number) + " image: " + str(exc)[:200])
         save_project(path, project)
 
     narration_text = "\\n".join(item["text"] for item in script.get("narration", []))
@@ -845,6 +845,41 @@ async def poll_open_source_film_pipeline(project_id: str, pipeline_id: str):
         raise HTTPException(status_code=404, detail="Film pipeline not found.")
     if pipeline.get("status") in {"completed", "failed"}:
         return {"status": pipeline["status"], "pipeline": _pipeline_public_view(pipeline)}
+
+    for job in pipeline.get("image_jobs", []):
+        if job.get("status") != "queued":
+            continue
+        try:
+            output = await get_comfy_image(job.get("provider_prompt_id", ""))
+            if output is None:
+                continue
+            extension, data = output
+            data = optimize_image_bytes(data, extension, max_dimension=2048)
+            image_url = _store_pipeline_media(project_id, data, extension, "image")
+            scene = next((item for item in project.get("scenes", [])
+                          if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+            if scene is None:
+                raise RuntimeError("Target scene no longer exists.")
+            scene["image"] = image_url
+            job["image_url"] = image_url
+            job["size_bytes"] = len(data)
+            job["status"] = "completed"
+            video_job = {"scene_number": job["scene_number"], "status": "submitting"}
+            pipeline["video_jobs"].append(video_job)
+            video_prompt = ("Animate this scene as a cinematic short video. " +
+                            str(scene.get("purpose") or "") + ". Visual direction: " +
+                            str(scene.get("visual") or ""))[:3000]
+            try:
+                video_job["provider_prompt_id"] = await submit_wan_video(video_prompt)
+                video_job["status"] = "queued"
+            except OpenSourceAdapterError as exc:
+                video_job["status"] = "failed"
+                video_job["error"] = str(exc)[:300]
+                pipeline["errors"].append("Scene " + str(job.get("scene_number")) + " video: " + str(exc)[:200])
+        except (OpenSourceAdapterError, MediaToolError, OSError, RuntimeError, storage.StorageError) as exc:
+            job["status"] = "failed"
+            job["error"] = str(exc)[:300]
+            pipeline["errors"].append("Scene " + str(job.get("scene_number")) + " image: " + str(exc)[:200])
 
     for job in pipeline.get("video_jobs", []):
         if job.get("status") != "queued":

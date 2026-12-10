@@ -50,17 +50,18 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 Open `http://127.0.0.1:8000/studio`.
 
 
-## ChatGPT Actions integration
+## ChatGPT integration status
 
-NEXORA can be operated from a ChatGPT custom GPT through its OpenAPI Actions schema. In this mode, ChatGPT is the conversational planning and control layer; NEXORA remains the project/media backend. This does **not** embed a ChatGPT model inside the NEXORA server and does not require an OpenAI API key. Direct OpenAI API model calls are a separate, metered product and are intentionally not enabled by this integration.
+NEXORA currently exposes a REST API described by an OpenAPI schema. **It is not yet connected to a ChatGPT account, and this repository does not yet contain a remote MCP server.** The schema is an API contract for future supported clients; it is not a working ChatGPT Action by itself.
 
-- OpenAPI schema: `https://nexora-provider-readiness-preview.onrender.com/openapi-chatgpt.yaml`
-- Configure the Action authentication as **API Key → Bearer** and provide the NEXORA server token in the GPT's secure authentication settings. Never paste the token into a prompt, source file, GitHub issue, or chat message.
-- The schema exposes project creation/editing, script drafting from saved scene metadata, workflow/provider status, explicit media-generation requests, generation-job recovery, and MP4 rendering.
-- Keep external/paid generation disabled unless the account owner has reviewed provider pricing and explicitly enabled it. The assistant must not set `confirm_paid_generation=true` unless the user has explicitly approved that specific potentially chargeable generation request.
-- This URL currently targets the free preview. Its local filesystem is temporary; projects and generated files can be lost after a restart or redeploy. Do not use it for important or private media or claim it is production-ready.
+- Preview schema: `https://nexora-provider-readiness-preview.onrender.com/openapi-chatgpt.yaml`
+- The preview uses temporary filesystem storage; projects and media may disappear after restart or redeploy. It is not production storage.
+- ChatGPT personal Free accounts cannot create new custom GPTs. OpenAI documents custom MCP server connections for Business and Enterprise/Edu workspaces on ChatGPT web, not personal Free accounts or mobile. Custom GPT Actions are also scheduled for retirement on 2026-12-11.
+- Therefore, do not describe this REST schema as a completed ChatGPT connection. A supported future integration would require a remote MCP server plus an eligible ChatGPT workspace and its authorized connection workflow.
+- Embedding an OpenAI model directly in the NEXORA website is a separate OpenAI Platform API integration with separate API billing; it is not included and no API key is created here.
+- External media generation remains disabled by default. Never enable paid generation without explicit, per-request user approval.
 
-See [docs/CHATGPT_ACTIONS_SETUP.md](docs/CHATGPT_ACTIONS_SETUP.md) for setup and operating instructions.
+See [docs/CHATGPT_ACTIONS_SETUP.md](docs/CHATGPT_ACTIONS_SETUP.md) for the verified limitations and future connection paths.
 
 ## Agent workflow API
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.

@@ -42,7 +42,7 @@
 - Consumes: existing `FAL_KEY`, provider-selection env vars, and two generation safety switches.
 
 - [ ] Add tests asserting fal-only support for all four capabilities and the corrected default Voice provider.
-- [ ] Run `python -m unittest tests.test_providers -v`; expect the new assertions to fail against the current registry/example.
+- [ ] Run `python -m unittest discover -s tests -p 'test_providers.py' -v`; expect the new assertions to fail against the current registry/example.
 - [ ] Update capability mapping and example environment defaults; add an explicit false default for `NEXORA_ALLOW_PAID_GENERATION`.
 - [ ] Run `python -m unittest tests.test_providers -v`; expect all provider registry tests to pass.
 - [ ] Run the full suite: `python -m unittest discover -s tests -v`.
@@ -61,7 +61,7 @@
 
 - [ ] Add a test for fal submit response parsing using mocked `httpx` transport; assert queue URL, request ID, status and model are retained.
 - [ ] Add a test rejecting malformed/untrusted queue URLs and ensure the adapter never returns credentials.
-- [ ] Run `python -m unittest tests.test_fal_queue -v`; expect the new tests to fail until any identified gap is fixed.
+- [ ] Run `python -m unittest discover -s tests -p 'test_fal_queue.py' -v`; expect the new tests to fail until any identified gap is fixed.
 - [ ] Change the browser readiness guard to read `readiness.external_generation_enabled`.
 - [ ] Extend the UI contract checker to require the correct readiness property and reject the old nested lookup.
 - [ ] Run focused provider tests and `python scripts/check_studio_ui.py`.

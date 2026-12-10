@@ -77,3 +77,21 @@ Record the Android model, Android version, browser, selected format, whether pro
 - The renderer creates a designed scene card from text when no image/video is uploaded. It does not create AI video footage.
 - Local filesystem mode is the default. Supabase mode still needs live private-project and private-media smoke tests before it is used as the primary store.
 - Do not use this local development server as a public production deployment.
+
+
+## Hosted cloud storage acceptance
+
+Run the authenticated cloud smoke request from Termux. Keep the token in a shell variable and never share it:
+
+```bash
+read -s NEXORA_API_TOKEN
+export NEXORA_API_TOKEN
+curl --fail-with-body -sS -X POST \\
+  -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
+  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/storage-smoke
+unset NEXORA_API_TOKEN
+```
+
+Expected response: `status=passed`; every check true, including `temporary_data_removed=true`. A 401 means sign in or verify the token locally in Render's environment settings; do not paste the token into chat. A 403 means the service is not running with authentication enabled. A 502 means inspect the non-secret error and confirm no temporary object remains in the private bucket.
+
+This hosted check validates one temporary database row and one tiny media object. It does not replace the full large-video transfer or off-platform backup/restore drills.

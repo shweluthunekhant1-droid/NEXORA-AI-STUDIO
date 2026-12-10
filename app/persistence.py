@@ -101,3 +101,14 @@ def save_project(project):
         "project_data": project,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, query={"on_conflict": "id"})
+
+
+def delete_project(project_id):
+    """Delete one project row by its UUID after a verified backup or smoke test."""
+    import uuid
+    try:
+        safe_id = str(uuid.UUID(project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise PersistenceError("Invalid project ID for deletion.") from None
+    _request("DELETE", "nexora_projects", query={"id": f"eq.{safe_id}"})
+    return True

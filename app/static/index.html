@@ -735,6 +735,7 @@ async function openProject(id) {
  await loadAudioTracks();
  await loadOutputSettings();
  await loadProviderJobs();
+ await loadOpenSourceFilmPipeline();
  updateSubtitleDownloadLink();
  $('details').scrollIntoView({behavior:'smooth'});
 }
@@ -833,7 +834,7 @@ async function pollOpenSourceImage() {
  }
 }
 
-let activeFilmPipelineId = null;
+
 
 function renderFilmPipeline(pipeline) {
  if (!pipeline) {
@@ -849,10 +850,14 @@ function renderFilmPipeline(pipeline) {
   ' · Voice: ' + (pipeline.voice_status || '—') +
   ' · Music: ' + (pipeline.music_status || '—') +
   ' · Final MP4: ' + (pipeline.render_status || '—');
- const scenes = (pipeline.video_jobs || []).map(job =>
-  'Scene ' + job.scene_number + ': ' + job.status
+ const images = (pipeline.image_jobs || []).map(job =>
+  'Image ' + job.scene_number + ': ' + job.status
  ).join(' · ');
- $('filmPipelineStages').textContent = scenes + ((pipeline.errors || []).length ? ' · ' + pipeline.errors.join(' | ') : '');
+ const scenes = (pipeline.video_jobs || []).map(job =>
+  'Video ' + job.scene_number + ': ' + job.status
+ ).join(' · ');
+ $('filmPipelineStages').textContent = [images, scenes].filter(Boolean).join(' | ') +
+  ((pipeline.errors || []).length ? ' · ' + pipeline.errors.join(' | ') : '');
  $('filmPipelinePollButton').disabled = !activeFilmPipelineId || ['completed','failed'].includes(pipeline.status);
  $('filmPipelineOutput').replaceChildren();
  if (pipeline.render_file) {

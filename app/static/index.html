@@ -28,6 +28,12 @@ button.secondary{background:#282c35;color:white}
 .scene{border-left:3px solid var(--gold);padding:10px 13px;margin:12px 0;background:#101217}
 #message{margin:10px 0;color:#9bd5a6;font-size:13px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
+.workflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.workflow-card{background:#0b0d11;border:1px solid var(--line);border-radius:9px;padding:12px}
+.workflow-card strong{display:block;color:var(--gold);margin-bottom:6px}
+.workflow-state{font-size:12px;color:#9bd5a6;text-transform:uppercase;letter-spacing:.5px}
+.workflow-warnings{color:#f0c978;font-size:13px;padding-left:20px}
+@media(max-width:600px){.workflow-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.grid{grid-template-columns:1fr}main{padding:14px}}
 </style>
 </head>
@@ -139,7 +145,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <p class="muted">Run the four-agent readiness check for this project.</p>
    <button type="button" onclick="runAgentWorkflow()">Run Agent Workflow</button>
    <div id="workflowMessage" class="muted" style="margin-top:10px">Workflow not checked yet.</div>
-   <pre id="workflowReport"></pre>
+   <div id="workflowAgents" class="workflow-grid"></div>
+   <div id="workflowQA" class="muted" style="margin-top:12px">No quality check results yet.</div>
+   <ul id="workflowWarnings" class="workflow-warnings"></ul>
+   <details style="margin-top:10px"><summary class="muted">Technical workflow report</summary><pre id="workflowReport"></pre></details>
   </div>
   <div class="agent" id="scriptPanel" style="margin:14px 0">
    <strong>Script & Subtitle Draft</strong>
@@ -411,14 +420,17 @@ async function saveScenes() {
   });
   $('renderMessage').textContent = 'Scene changes saved.';
   await loadProjects();
+  return true;
  } catch(e) {
   $('renderMessage').textContent = 'Save error: '+e.message;
+  return false;
  }
 }
 
 async function renderProject() {
  if (!activeProjectId) return;
- await saveScenes();
+ const scenesSaved = await saveScenes();
+ if (scenesSaved === false) return;
  await saveOutputSettings(false);
  const includeAudio = $('includeAudio').value === 'true';
  const videoStyle = $('videoStyle').value;
@@ -481,6 +493,7 @@ async function saveOutputSettings(showMessage=true) {
  if (!activeProjectId) return;
  const payload = {
   video_style:$('videoStyle').value,
+  platform_format:$('platformFormat').value,
   include_audio:$('includeAudio').value === 'true',
   burn_subtitles:$('burnSubtitles').checked,
   subtitle_language:$('subtitleLanguage').value.trim() || 'same',
@@ -583,7 +596,8 @@ async function generateScriptDraft() {
  if (!activeProjectId) return;
  $('scriptMessage').textContent = 'Building editable script and subtitle draft...';
  try {
-  await saveScenes();
+  const scenesSaved = await saveScenes();
+  if (scenesSaved === false) throw new Error('Scene changes could not be saved.');
   const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script/generate', {method:'POST'});
   $('scriptMessage').textContent = 'Draft created from scene descriptions. Please review the wording.';
   $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
@@ -594,16 +608,56 @@ async function generateScriptDraft() {
  }
 }
 
+function displayWorkflow(workflow) {
+ const pipeline = workflow && workflow.pipeline ? workflow.pipeline : {};
+ const agents = Array.isArray(pipeline)
+  ? pipeline.map(item => [item.agent || item.name || 'Agent', item])
+  : Object.entries(pipeline);
+ const labels = {
+  completed:'Completed', ready:'Ready', draft_available:'Draft available',
+  draft_generator_ready:'Draft generator ready', provider_required:'Provider required',
+  needs_attention:'Needs attention', blocked:'Blocked'
+ };
+ $('workflowAgents').innerHTML = agents.map(([name,item]) => {
+  const status = String(item.status || 'unknown');
+  return '<div class="workflow-card"><strong>' +
+   escapeHtml(String(name).replace(/_/g,' ')) +
+   '</strong><div class="workflow-state">' +
+   escapeHtml(labels[status] || status) +
+   '</div><div class="muted" style="margin-top:7px">' +
+   escapeHtml(item.output || 'No details reported.') +
+   '</div></div>';
+ }).join('');
+ const qa = workflow.quality_check || {};
+ $('workflowQA').textContent =
+  'Quality check: ' + (qa.render_ready ? 'RENDER READY' : 'NOT READY') +
+  ' · Scenes ' + (qa.valid_scene_count ?? 0) + '/' + (qa.scene_count ?? 0) +
+  ' · FFmpeg ' + (qa.ffmpeg_available ? 'available' : 'missing');
+ const warnings = Array.isArray(qa.warnings) ? qa.warnings : [];
+ $('workflowWarnings').innerHTML = warnings.map(w =>
+  '<li>' + escapeHtml(w) + '</li>'
+ ).join('');
+ $('workflowMessage').textContent =
+  'Workflow updated: ' + (workflow.updated_at || 'available');
+ $('workflowReport').textContent = JSON.stringify(workflow,null,2);
+}
+
 async function loadWorkflow() {
  if (!activeProjectId) return;
+ $('workflowMessage').textContent = 'Loading workflow...';
  try {
-  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/workflow');
-  if (result.workflow) {
-   $('workflowMessage').textContent = 'Last workflow check: ' + result.workflow.updated_at;
-   $('workflowReport').textContent = JSON.stringify(result.workflow, null, 2);
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) + '/workflow'
+  );
+  if (result && result.workflow && result.workflow.pipeline) {
+   displayWorkflow(result.workflow);
   } else {
-   $('workflowMessage').textContent = 'Workflow not checked yet.';
+   $('workflowAgents').innerHTML = '';
+   $('workflowQA').textContent = 'No quality check results yet.';
+   $('workflowWarnings').innerHTML = '';
    $('workflowReport').textContent = '';
+   $('workflowMessage').textContent =
+    result.message || 'Run the workflow to begin.';
   }
  } catch (e) {
   $('workflowMessage').textContent = 'Workflow load error: ' + e.message;
@@ -614,10 +668,14 @@ async function runAgentWorkflow() {
  if (!activeProjectId) return;
  $('workflowMessage').textContent = 'Checking agents and project readiness...';
  try {
-  await saveScenes();
-  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/agents/run', {method:'POST'});
-  $('workflowMessage').textContent = 'Workflow check completed.';
-  $('workflowReport').textContent = JSON.stringify(result.workflow, null, 2);
+  const saved = await saveScenes();
+  if (saved === false) throw new Error('Scene changes could not be saved.');
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) + '/agents/run',
+   {method:'POST'}
+  );
+  if (result && result.workflow) displayWorkflow(result.workflow);
+  else await loadWorkflow();
  } catch (e) {
   $('workflowMessage').textContent = 'Workflow error: ' + e.message;
  }

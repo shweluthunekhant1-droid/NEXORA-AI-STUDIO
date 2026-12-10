@@ -53,6 +53,24 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json(), {"user_id": "user-123"})
 
+    @patch("app.main.identity.validate_access_token", return_value="user-123")
+    @patch("app.main.read_project", side_effect=HTTPException(status_code=404, detail="Project not found"))
+    def test_render_download_checks_project_ownership(self, read_project, validate):
+        import uuid
+        self.client.cookies.set("nexora_access", "access-token")
+        response = self.client.get(f"/renders/{uuid.uuid4()}?variant=video-only")
+        self.assertEqual(response.status_code, 404)
+        read_project.assert_called_once()
+
+    @patch("app.main.identity.validate_access_token", return_value="user-123")
+    @patch("app.main.read_project", side_effect=HTTPException(status_code=404, detail="Project not found"))
+    def test_audio_export_download_checks_project_ownership(self, read_project, validate):
+        import uuid
+        self.client.cookies.set("nexora_access", "access-token")
+        response = self.client.get(f"/audio-renders/{uuid.uuid4()}")
+        self.assertEqual(response.status_code, 404)
+        read_project.assert_called_once()
+
     def test_account_mode_rejects_legacy_shared_token_login(self):
         response = Response()
         with self.assertRaises(HTTPException) as caught:

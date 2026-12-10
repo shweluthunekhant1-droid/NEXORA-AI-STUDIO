@@ -238,7 +238,27 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "studio": "NEXORA"}
+    """Public, non-sensitive health summary for the host platform."""
+    backend = persistence.backend_name()
+    result = {
+        "status": "ok",
+        "studio": "NEXORA",
+        "project_storage": backend,
+    }
+    if backend == "supabase":
+        try:
+            persistence.health_check()
+            result["cloud_database"] = "connected"
+        except persistence.PersistenceError:
+            result["cloud_database"] = "unavailable"
+        try:
+            storage.health_check()
+            result["private_media_bucket"] = "connected"
+        except storage.StorageError:
+            result["private_media_bucket"] = "unavailable"
+        if result["cloud_database"] != "connected" or result["private_media_bucket"] != "connected":
+            result["status"] = "degraded"
+    return result
 
 @app.get("/openapi-chatgpt.yaml")
 def chatgpt_openapi_schema():

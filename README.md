@@ -53,7 +53,7 @@ Open `http://127.0.0.1:8000/studio`.
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.
 - `GET /projects/{project_id}/workflow` returns the latest saved report.
 
-The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. AI image/video/voice/music generation still requires configured media providers. These integrations are not connected by default, and no paid API is called automatically.
+The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. AI image/video/voice/music generation requires configured media providers. A guarded fal queue adapter is code-integrated for all four capabilities, but remains disabled by default and has not been live-validated without provider credentials. No paid API is called automatically.
 
 ## Script and subtitle API
 - `POST /projects/{project_id}/script/generate` creates a draft from existing scene metadata.
@@ -74,7 +74,7 @@ All draft wording is derived from the user's own scene descriptions and requires
 - Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
 
 ## Render requirements and honest limitations
-Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. A scene can use an uploaded video clip or a still image/card; uploaded clips are resized/cropped and receive the selected colour/style overlays and optional burned subtitles. The cinematic/trailer presets apply camera movement to still scenes; they do not generate new AI footage or animation. Source-clip audio is muted in the render, so upload voiceover/music separately. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
+Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. A scene can use an uploaded video clip or a still image/card; uploaded clips are resized/cropped and receive the selected colour/style overlays and optional burned subtitles. The cinematic/trailer presets apply camera movement to still scenes; they do not generate new AI footage or animation. Source-clip audio is muted in the render, so upload voiceover/music separately. AI translation and automatic subtitle generation still require language-model adapters. Voice generation has a guarded fal adapter but is not live-validated until credentials and a deliberate provider test are supplied; AI video generation likewise requires the guarded provider integration to be configured and tested. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.
@@ -112,7 +112,7 @@ Available visual treatments:
 - Anime: vivid colour treatment only; not AI anime generation.
 - Noir: monochrome contrast.
 
-Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until real translation/TTS models are connected and tested, enter localized subtitle/narration text yourself or upload your own recorded voiceover. The local renderer creates a scene-based MP4 from uploaded source clips and/or still images, not newly generated AI cinematic footage.
+Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until translation and automatic subtitle models are integrated, enter localized subtitle/narration text yourself. Voice generation is code-integrated through the guarded fal adapter but is not live-validated; you can upload your own recorded voiceover meanwhile. The local renderer creates a scene-based MP4 from uploaded source clips and/or still images, not newly generated AI cinematic footage.
 
 
 ## Authenticated cloud storage smoke test
@@ -175,3 +175,28 @@ After the authenticated storage smoke and encrypted backup endpoints are deploye
 ```bash
 python scripts/termux_release_acceptance.py
 ```
+
+
+## Official production release gate (2026-12-10)
+
+The currently deployed Render service is a **preview**, not an official production release. The latest deployment and GitHub CI succeeded, and the hosted Supabase storage smoke test previously completed its temporary upload/download/cache/cleanup round trip. These checks do not establish production readiness.
+
+### Verified in the current preview
+- GitHub CI for the latest provider integration commit completed successfully.
+- Render deployment `dep-dcd79hjm8hqs73e2ehrg` is `live`.
+- The service is on Render's Free plan and its configured branch is `feature/scene-image-upload`.
+- Supabase reports all four NEXORA tables with RLS enabled. They intentionally have no client policies because the app uses a server-only secret key; do not add public or broad authenticated policies without implementing per-user ownership and authorization.
+- The latest Supabase issue scan completed its security, performance, and health checks. Its only finding was the informational RLS-enabled-without-policy lint notice on the four backend-only tables.
+
+### Still blocking an official production release
+1. **Production hosting and persistence:** move from the Free preview to an explicitly approved production hosting configuration with persistent/managed storage, capacity, uptime expectations, and a custom production domain. Do not treat Render Free's local filesystem as durable.
+2. **Provider validation:** no `FAL_KEY` is configured on the preview and paid-generation switches are not enabled. Image, video, voice, and music generation are code-integrated only; none is certified live until an account owner reviews provider pricing/limits, configures credentials privately, and approves a deliberate test.
+3. **Backup recovery:** manual encrypted cloud export exists, but scheduled off-platform backups are not implemented. The last observed archive was only 248 bytes while all four NEXORA tables were empty. A restore drill into a separate isolated target has not been completed. Never test restore against live user data.
+4. **Identity and authorization:** the preview uses one shared owner token, not individual user accounts, roles, or project ownership. A production multi-user release requires per-user identity, ownership checks, and authorization tests.
+5. **Abuse and resource controls:** current in-process rate limits are not a shared multi-instance rate limiter. Add shared edge/distributed rate limiting, storage quotas, concurrency limits, and operational alerts before public traffic.
+6. **Privacy and legal readiness:** publish and review a privacy notice, terms, retention/deletion policy, provider/subprocessor disclosures, and an incident-response contact before accepting public users or uploads.
+7. **End-to-end acceptance:** complete Android browser acceptance on the actual target device, including sign-in, project creation, scene editing, media upload, render/download, backup export, and recovery validation on an isolated environment.
+8. **Operational readiness:** verify secret rotation, backup schedule/retention, restore ownership, monitoring, deployment rollback, and production support ownership.
+
+### Release rule
+Do not announce or label this service as an official production release until every blocker above has evidence recorded and reviewed. A successful build, CI run, deployment, or health endpoint alone is not sufficient. Provider billing or paid hosting must be explicitly reviewed and approved by the responsible adult account owner; keep paid generation disabled until then.

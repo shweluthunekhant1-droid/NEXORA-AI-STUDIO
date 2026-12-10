@@ -67,6 +67,7 @@ class RenderIntegrationTests(unittest.TestCase):
                     include_audio=False,
                     style="documentary",
                     burn_subtitles=False,
+                    platform_format="tiktok_reels",
                 )
 
             self.assertTrue(output.is_file())
@@ -85,8 +86,8 @@ class RenderIntegrationTests(unittest.TestCase):
             stream_data = json.loads(probe.stdout)
             self.assertEqual(len(stream_data["streams"]), 1)
             self.assertEqual(stream_data["streams"][0]["codec_name"], "h264")
-            self.assertEqual(stream_data["streams"][0]["width"], 1280)
-            self.assertEqual(stream_data["streams"][0]["height"], 720)
+            self.assertEqual(stream_data["streams"][0]["width"], 720)
+            self.assertEqual(stream_data["streams"][0]["height"], 1280)
 
     def test_creates_mp4_with_burned_subtitle(self):
         project_id = str(uuid.uuid4())

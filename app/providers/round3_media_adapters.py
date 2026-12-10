@@ -250,24 +250,31 @@ async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
 
 
 async def check_wan_worker() -> dict:
-    """Probe ComfyUI reachability and GPU presence without queueing a generation."""
+    """Probe GPU, workflow nodes, and configured model files without queueing generation."""
     base = _base_url("NEXORA_WAN_BASE_URL")
-    _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
+    workflow = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
     try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
             stats_response = await client.get(f"{base}/system_stats")
             stats_response.raise_for_status()
             queue_response = await client.get(f"{base}/queue")
             queue_response.raise_for_status()
-            stats, queue = stats_response.json(), queue_response.json()
+            info_response = await client.get(f"{base}/object_info")
+            info_response.raise_for_status()
+            if len(info_response.content) > 50 * 1024 * 1024:
+                raise OpenSourceAdapterError("ComfyUI object catalogue exceeds the 50 MB safety limit.")
+            stats, queue, object_info = stats_response.json(), queue_response.json(), info_response.json()
+    except OpenSourceAdapterError:
+        raise
     except (httpx.HTTPError, ValueError) as exc:
-        raise OpenSourceAdapterError("Wan worker preflight failed. Check the private ComfyUI endpoint.") from exc
-    if not isinstance(stats, dict) or not isinstance(queue, dict):
+        raise OpenSourceAdapterError("Wan worker preflight failed. Check the private ComfyUI endpoint and API.") from exc
+    if not isinstance(stats, dict) or not isinstance(queue, dict) or not isinstance(object_info, dict):
         raise OpenSourceAdapterError("Wan worker returned an invalid preflight response.")
     devices = stats.get("devices")
     running, pending = queue.get("queue_running", []), queue.get("queue_pending", [])
     if not isinstance(devices, list) or not isinstance(running, list) or not isinstance(pending, list):
         raise OpenSourceAdapterError("Wan worker returned an incomplete system or queue status.")
+
     gpu_devices, total_vram = [], 0
     for device in devices:
         if not isinstance(device, dict):
@@ -279,11 +286,68 @@ async def check_wan_worker() -> dict:
         if vram > 0 or str(device.get("type", "")).lower() in {"cuda", "rocm", "mps"}:
             gpu_devices.append(device)
             total_vram += vram
+
+    missing_nodes = sorted({
+        str(node.get("class_type"))
+        for node in workflow.values()
+        if isinstance(node, dict) and str(node.get("class_type", "")) not in object_info
+    })
+    missing_models = []
+    model_input_names = {"ckpt_name", "unet_name", "vae_name", "clip_name", "model_name", "text_encoder", "lora_name"}
+    for node_id, node in workflow.items():
+        if not isinstance(node, dict):
+            continue
+        class_type = str(node.get("class_type", ""))
+        metadata = object_info.get(class_type)
+        if not isinstance(metadata, dict):
+            continue
+        input_groups = metadata.get("input") or {}
+        if not isinstance(input_groups, dict):
+            continue
+        configured_inputs = node.get("inputs") or {}
+        if not isinstance(configured_inputs, dict):
+            continue
+        for input_name in model_input_names:
+            selected = configured_inputs.get(input_name)
+            if not isinstance(selected, str) or not selected:
+                continue
+            choices = None
+            for group_name in ("required", "optional"):
+                group = input_groups.get(group_name) or {}
+                spec = group.get(input_name) if isinstance(group, dict) else None
+                if isinstance(spec, list) and spec and isinstance(spec[0], list):
+                    choices = spec[0]
+                    break
+            if isinstance(choices, list) and choices and selected not in choices:
+                missing_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
+
+    missing_models.sort(key=lambda item: (item["node_id"], item["input"]))
+    gpu_detected = bool(gpu_devices)
+    workflow_nodes_verified = not missing_nodes
+    model_selections_verified = not missing_models
+    ready = gpu_detected and workflow_nodes_verified and model_selections_verified
+    if ready:
+        status = "preflight_passed"
+    elif not gpu_detected:
+        status = "worker_connected_no_gpu"
+    elif missing_nodes:
+        status = "worker_connected_missing_nodes"
+    else:
+        status = "worker_connected_missing_models"
     return {
-        "status": "preflight_passed" if gpu_devices else "worker_connected_no_gpu",
-        "worker_connected": True, "workflow_valid": True,
-        "gpu_detected": bool(gpu_devices), "gpu_count": len(gpu_devices),
+        "status": status,
+        "worker_connected": True,
+        "workflow_valid": True,
+        "gpu_detected": gpu_detected,
+        "gpu_count": len(gpu_devices),
         "vram_total_bytes": total_vram,
-        "queue_running": len(running), "queue_pending": len(pending),
-        "model_weights_verified": False, "video_generation_verified": False,
+        "queue_running": len(running),
+        "queue_pending": len(pending),
+        "workflow_nodes_verified": workflow_nodes_verified,
+        "missing_nodes": missing_nodes,
+        "model_selections_verified": model_selections_verified,
+        "missing_models": missing_models,
+        "model_weights_verified": False,
+        "video_generation_verified": False,
+        "generation_test_required": True,
     }

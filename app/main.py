@@ -412,7 +412,7 @@ def _persist_export_asset(path: Path, project: dict, export_key: str, output: Pa
 
     if isinstance(previous, str):
         match = re.fullmatch(
-            rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{{32}}\\.(?:mp4|m4a))",
+            rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{{32}}\.(?:mp4|m4a))",
             previous,
         )
         if match:
@@ -430,7 +430,7 @@ def _materialize_export_asset(project: dict, project_id: str, export_key: str, o
     reference = exports.get(export_key)
     safe_id = str(uuid.UUID(project_id))
     match = re.fullmatch(
-        rf"/projects/{re.escape(safe_id)}/export-assets/([a-f0-9]{{32}}\\.(?:mp4|m4a))",
+        rf"/projects/{re.escape(safe_id)}/export-assets/([a-f0-9]{{32}}\.(?:mp4|m4a))",
         reference or "",
     )
     if not match or not persistence.supabase_enabled():
@@ -961,10 +961,9 @@ def create_render(project_id: str, request: RenderRequest | None = None):
 
 @app.post("/projects/{project_id}/audio-export")
 def create_audio_export(project_id: str):
-    read_project(project_path(project_id))
+    project = read_project(project_path(project_id))
     try:
         output = render_audio_mix(project_id)
-        project = read_project(project_path(project_id))
         _persist_export_asset(
             project_path(project_id),
             project,
@@ -988,7 +987,7 @@ def create_audio_export(project_id: str):
 
 @app.get("/audio-renders/{project_id}")
 def get_audio_export(project_id: str):
-    read_project(project_path(project_id))
+    project = read_project(project_path(project_id))
     try:
         safe_id = str(uuid.UUID(project_id))
     except ValueError:

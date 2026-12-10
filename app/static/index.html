@@ -99,6 +99,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    </select>
    <label>Subtitle language code (BCP-47, e.g. my, en, ja, ko, zh-Hans, ar)</label>
    <input id="subtitleLanguage" value="same" placeholder="same or language code">
+   <label style="display:flex;align-items:center;gap:10px;margin-top:12px">
+    <input id="burnSubtitles" type="checkbox" style="width:auto">
+    Burn subtitles into MP4 (keep separate SRT download too)
+   </label>
    <label>Voiceover language code (e.g. my, en, ja, ko, fr, es)</label>
    <input id="voiceoverLanguage" value="same" placeholder="same or language code">
    <button type="button" class="secondary" onclick="saveOutputSettings()">Save Output Choices</button>
@@ -346,7 +350,7 @@ async function renderProject() {
   const result = await api('/projects/'+activeProjectId+'/render', {
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle})
+   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle,burn_subtitles:$('burnSubtitles').checked})
   });
   $('renderMessage').textContent = 'Export ready: ' + result.variant + ' · ' + result.video_style;
   $('separateExports').innerHTML =
@@ -386,6 +390,7 @@ async function loadOutputSettings() {
  try {
   const s = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings');
   $('videoStyle').value = s.video_style || 'cinematic';
+  $('burnSubtitles').checked = s.burn_subtitles === true;
   $('includeAudio').value = s.include_audio === false ? 'false' : 'true';
   $('subtitleLanguage').value = s.subtitle_language || 'same';
   $('voiceoverLanguage').value = s.voiceover_language || 'same';
@@ -399,6 +404,7 @@ async function saveOutputSettings(showMessage=true) {
  const payload = {
   video_style:$('videoStyle').value,
   include_audio:$('includeAudio').value === 'true',
+  burn_subtitles:$('burnSubtitles').checked,
   subtitle_language:$('subtitleLanguage').value.trim() || 'same',
   voiceover_language:$('voiceoverLanguage').value.trim() || 'same'
  };

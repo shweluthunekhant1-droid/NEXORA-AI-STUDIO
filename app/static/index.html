@@ -475,8 +475,8 @@ async function loadOpenSourceEngines() {
     continue;
    }
    for (const engine of engines) {
-    const status = engine.status === 'configured_not_tested'
-     ? 'Endpoint configured · not tested'
+    const status = engine.status === 'endpoint_configured_not_tested'
+     ? (engine.configuration_complete ? 'Configuration present · not tested' : 'Endpoint present · configuration incomplete')
      : 'Catalog only · not connected';
     rows.push(labels[key] + ': ' + engine.name + ' — ' + status);
    }

@@ -1241,18 +1241,18 @@ initializeAuthentication();
  const nav=main && main.querySelector('nav.quick-nav[aria-label="Studio sections"]');
  if(!main||!nav||document.getElementById('studioViewOverview')) return;
  const configs=[
-  {id:'overview',label:'Overview',title:'Studio Overview',nodes:['dashboardOverview']},
-  {id:'newProject',label:'New Project',title:'ဇာတ်လမ်းအသစ်',nodes:['createProjectPanel']},
-  {id:'myProjects',label:'My Projects',title:'ကျွန်ုပ်၏ ဇာတ်လမ်းများ',nodes:['projectsPanel']},
-  {id:'sceneEditor',label:'Scene Editor',title:'Scene Editor',nodes:['details']},
-  {id:'aiStatus',label:'AI Status',title:'AI နှင့် Cloud အခြေအနေ',nodes:['studioAiNotice','storageNotice','backupPanel','providerStatusPanel','studioAgentDetails']}
+  {id:'overview',viewId:'studioViewOverview',label:'Overview',title:'Studio Overview',nodes:['dashboardOverview']},
+  {id:'newProject',viewId:'studioViewNewProject',label:'New Project',title:'ဇာတ်လမ်းအသစ်',nodes:['createProjectPanel']},
+  {id:'myProjects',viewId:'studioViewMyProjects',label:'My Projects',title:'ကျွန်ုပ်၏ ဇာတ်လမ်းများ',nodes:['projectsPanel']},
+  {id:'sceneEditor',viewId:'studioViewSceneEditor',label:'Scene Editor',title:'Scene Editor',nodes:['details']},
+  {id:'aiStatus',viewId:'studioViewAiStatus',label:'AI Status',title:'AI နှင့် Cloud အခြေအနေ',nodes:['studioAiNotice','storageNotice','backupPanel','providerStatusPanel','studioAgentDetails']}
  ];
  const views={};
  const navButtons=[];
  configs.forEach(config=>{
   const view=document.createElement('section');
   view.className='studio-view';
-  view.id='studioView'+config.id[0].toUpperCase()+config.id.slice(1);
+  view.id=config.viewId;
   view.dataset.studioView=config.id;
   view.hidden=true;
   const intro=document.createElement('p');

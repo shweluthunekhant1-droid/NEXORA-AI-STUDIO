@@ -103,7 +103,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
     <option value="anime">Anime · vivid colour treatment (not AI anime generation)</option>
     <option value="noir">Noir · black and white</option>
    </select>
-   <label>Export video</label>
+   <label>Platform format (aspect ratio)</label>
+    <select id="platformFormat">
+     <option value="tiktok_reels">TikTok · Reels · 9:16 vertical</option>
+     <option value="youtube_shorts">YouTube Shorts · 9:16 vertical</option>
+     <option value="youtube_standard">YouTube standard · 16:9 landscape</option>
+     <option value="facebook_reels">Facebook Reels · 9:16 vertical</option>
+     <option value="facebook_feed_square">Facebook feed · 1:1 square</option>
+     <option value="facebook_feed_portrait">Facebook feed · 4:5 portrait</option>
+    </select>
+    <label>Export video</label>
    <select id="includeAudio">
     <option value="true">Video + uploaded audio mix</option>
     <option value="false">Video only · no audio track</option>
@@ -418,9 +427,9 @@ async function renderProject() {
   const result = await api('/projects/'+activeProjectId+'/render', {
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle,burn_subtitles:$('burnSubtitles').checked})
+   body:JSON.stringify({include_audio:includeAudio,video_style:videoStyle,platform_format:$('platformFormat').value,burn_subtitles:$('burnSubtitles').checked})
   });
-  $('renderMessage').textContent = 'Export ready: ' + result.variant + ' · ' + result.video_style;
+  $('renderMessage').textContent = 'Export ready: ' + result.variant + ' · ' + result.video_style + ' · ' + result.platform_format;
   $('separateExports').innerHTML =
    '<a style="color:#d7b66b" href="'+result.file+'" target="_blank" download>Download selected MP4</a>';
  } catch(e) {

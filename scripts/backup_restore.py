@@ -47,10 +47,8 @@ def create_backup(source: Path, archive: Path) -> dict:
     manifest = {"format_version": FORMAT_VERSION, "files": files}
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, "w:gz") as bundle:
-        bundle.addfile(
-            _manifest_info(),
-            _json_bytes(manifest),
-        )
+        manifest_bytes = _json_bytes(manifest)
+        bundle.addfile(_manifest_info(len(manifest_bytes)), __import__("io").BytesIO(manifest_bytes))
         for item in files:
             path = source / item["path"]
             bundle.add(path, arcname=f"data/{item['path']}", recursive=False)
@@ -61,10 +59,9 @@ def _json_bytes(value: dict) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def _manifest_info():
-    import io
+def _manifest_info(size: int):
     info = tarfile.TarInfo(MANIFEST_NAME)
-    info.size = 0
+    info.size = size
     info.mode = 0o600
     return info
 

@@ -20,6 +20,10 @@ Set only in the Render service's secret environment settings:
 - `SUPABASE_PUBLISHABLE_KEY=<publishable-or-legacy-anon-key>`
 - `SUPABASE_SECRET_KEY=<server-only-secret-key>`
 - `NEXORA_COOKIE_SECURE=true`
+- `NEXORA_AUTH_REDIRECT_URL=https://<your-studio-domain>/studio`
+- `NEXORA_ADMIN_USER_IDS=<comma-separated Supabase Auth UUIDs for trusted operators only>`
+
+The admin user list is an explicit allowlist. In Supabase account mode, admin storage smoke and cloud backup/restore routes fail closed for ordinary accounts when the allowlist is empty.
 
 Never place these values in Git, frontend code, issue comments, or chat. Never use the Supabase secret key as the publishable key. The account mode intentionally fails closed if Supabase project storage is not selected.
 
@@ -31,6 +35,8 @@ The existing production project rows have not been migrated by this PR. Do not t
 
 ## Verification checklist
 
+- Configure `NEXORA_AUTH_REDIRECT_URL` to the exact HTTPS Studio URL and add it to Supabase Auth redirect allowlist.
+- Set `NEXORA_ADMIN_USER_IDS` only for trusted operator UUIDs; leave it empty to disable account-mode admin operations.
 - Create two separate verified test accounts.
 - Sign in to each account on separate browser profiles.
 - Confirm each account sees only its own projects.
@@ -43,6 +49,6 @@ The existing production project rows have not been migrated by this PR. Do not t
 
 ## Known limitations before production
 
-- This implementation currently provides password-recovery email initiation; the complete recovery-link completion screen and password-update flow still need end-to-end implementation and verification.
+- Password recovery now includes a recovery-link completion screen and server-side password update. It still requires a configured HTTPS redirect URL, Supabase Auth redirect allowlisting, real SMTP delivery, and live end-to-end verification.
 - Distributed rate limiting, account deletion/export, email-change flow, support contact, privacy/retention disclosures, and incident response remain release requirements.
 - No production migration, Render environment change, provider key, paid generation, or deployment is performed by this branch.

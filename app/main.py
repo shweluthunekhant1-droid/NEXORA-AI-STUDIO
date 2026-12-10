@@ -21,7 +21,9 @@ from pydantic import BaseModel, Field
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
-from app.rendering import render_project, render_audio_mix
+from app.rendering import (
+    render_project, render_audio_mix, build_render_readiness, verify_rendered_video,
+)
 from app.providers import provider_status, fal_queue
 from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
@@ -1091,6 +1093,80 @@ def get_project_workflow(project_id: str):
     if not workflow:
         return {"status": "not_started", "project_id": project_id, "workflow": None}
     return {"status": "ready", "project_id": project_id, "workflow": workflow}
+
+
+@app.get("/projects/{project_id}/render/readiness")
+def get_render_readiness(project_id: str):
+    try:
+        project = read_project(project_path(project_id))
+        saved = project.get("output_settings") or {}
+        readiness = build_render_readiness(
+            project_id,
+            project,
+            include_audio=bool(saved.get("include_audio", True)),
+        )
+        return readiness
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/projects/{project_id}/finalize")
+def finalize_project_film(project_id: str, request: RenderRequest | None = None):
+    """Render the final film, then verify its actual MP4 streams with ffprobe."""
+    try:
+        project = read_project(project_path(project_id))
+        saved = project.get("output_settings") or {}
+        options = request or RenderRequest(
+            include_audio=saved.get("include_audio", True),
+            video_style=saved.get("video_style", "cinematic"),
+            platform_format=saved.get("platform_format", "youtube_standard"),
+            burn_subtitles=saved.get("burn_subtitles", False),
+        )
+        readiness = build_render_readiness(
+            project_id, project, include_audio=options.include_audio
+        )
+        if not readiness["can_render"]:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "Final film is not ready. Add valid image or video media to every scene.", "readiness": readiness},
+            )
+        output = render_project(
+            project_id,
+            include_audio=options.include_audio,
+            style=options.video_style,
+            burn_subtitles=options.burn_subtitles,
+            platform_format=options.platform_format,
+        )
+        verification = verify_rendered_video(
+            output,
+            require_audio=bool(readiness["audio_tracks_available"]),
+        )
+        variant = "with-audio" if options.include_audio else "video-only"
+        _persist_export_asset(
+            project_path(project_id), project, variant, output, "mp4", "video/mp4"
+        )
+        return {
+            "status": "finalized",
+            "file": f"/renders/{project_id}?variant={variant}",
+            "variant": variant,
+            "output_mode": readiness["output_mode"],
+            "readiness": readiness,
+            "verification": verification,
+            "video_style": options.video_style,
+            "platform_format": options.platform_format,
+            "burn_subtitles": options.burn_subtitles,
+            "size_bytes": output.stat().st_size,
+        }
+    except HTTPException:
+        raise
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
 
 
 @app.post("/projects/{project_id}/render")

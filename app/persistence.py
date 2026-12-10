@@ -34,7 +34,10 @@ def _request(method, table, payload=None, query=None):
     base, key = _config()
     suffix = "?" + urlencode(query) if query else ""
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {"apikey": key, "Authorization": "Bearer " + key, "Accept": "application/json"}
+    headers = {"apikey": key, "Accept": "application/json"}
+    # New sb_secret keys are opaque API keys, not JWTs; send them only as apikey.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = "Bearer " + key
     if body is not None:
         headers["Content-Type"] = "application/json"
     if method == "POST":

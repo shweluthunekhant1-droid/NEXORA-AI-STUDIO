@@ -23,7 +23,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status, fal_queue
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
-from app import persistence, storage, cloud_backup
+from app import persistence, storage, cloud_backup, identity
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
@@ -71,7 +71,7 @@ def enforce_project_quota(project_id: str, incoming_bytes: int) -> None:
 
 
 def _rate_limit_for_path(path: str) -> tuple[int, str]:
-    if path == "/auth/session":
+    if path.startswith("/auth/"):
         return 10, "auth"
     if path.startswith("/admin/"):
         return 3, "admin"
@@ -106,6 +106,8 @@ def _allow_request(key: str, limit: int, now: float | None = None) -> bool:
 
 
 def auth_required() -> bool:
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() == "supabase":
+        return True
     return os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -134,7 +136,45 @@ async def enforce_api_auth(request: Request, call_next):
             headers={"Retry-After": str(RATE_WINDOW_SECONDS)},
             content={"detail": "Too many requests. Please wait before trying again."}
         )
-    if request.url.path == "/auth/session" or not auth_required():
+    auth_mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
+    origin = request.headers.get("origin")
+    if auth_mode == "supabase" and request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and origin:
+        parsed_origin = urlparse(origin)
+        expected_host = request.headers.get("host", "").lower()
+        expected_scheme = "https" if COOKIE_SECURE else request.url.scheme
+        if parsed_origin.netloc.lower() != expected_host or parsed_origin.scheme.lower() != expected_scheme:
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin request rejected."})
+    public_auth_paths = {
+        "/auth/session", "/auth/signup", "/auth/register", "/auth/login",
+        "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/password", "/auth/config"
+    }
+    if request.url.path in public_auth_paths or not auth_required() and auth_mode != "supabase":
+        return await call_next(request)
+
+    if auth_mode == "supabase":
+        if not persistence.supabase_enabled():
+            return JSONResponse(status_code=503, content={"detail": "Account mode requires Supabase project storage."})
+        authorization = request.headers.get("authorization", "")
+        bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        access_token = bearer or request.cookies.get("nexora_access", "")
+        if not access_token:
+            return JSONResponse(status_code=401, content={"detail": "Sign in required."})
+        try:
+            user_id = identity.validate_access_token(access_token)
+        except identity.IdentityError:
+            return JSONResponse(status_code=401, content={"detail": "Session expired. Please sign in again."})
+        if not user_id:
+            return JSONResponse(status_code=401, content={"detail": "Sign in required."})
+        context_token = identity.set_current_user(user_id)
+        request.state.user_id = user_id
+        try:
+            return await call_next(request)
+        finally:
+            identity.reset_current_user(context_token)
+
+    if auth_mode != "shared_token":
+        return JSONResponse(status_code=503, content={"detail": "Unsupported authentication mode."})
+    if not auth_required():
         return await call_next(request)
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if len(configured_token) < 32:
@@ -159,6 +199,8 @@ class SessionRequest(BaseModel):
 
 @app.post("/auth/session")
 def create_auth_session(request: SessionRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "shared_token":
+        raise HTTPException(status_code=404, detail="Shared-token login is disabled.")
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if not auth_required() or len(configured_token) < 32:
         raise HTTPException(status_code=503, detail="Session authentication is not configured.")
@@ -179,7 +221,116 @@ def create_auth_session(request: SessionRequest, response: Response):
 @app.delete("/auth/session")
 def delete_auth_session(response: Response):
     response.delete_cookie(key=SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="strict")
+    _clear_identity_cookies(response)
     return {"status": "signed_out"}
+
+def _set_identity_cookies(response: Response, session: dict):
+    access = session.get("access_token", "")
+    refresh = session.get("refresh_token", "")
+    if not access or not refresh:
+        raise HTTPException(status_code=502, detail="Identity provider returned an incomplete session.")
+    response.set_cookie("nexora_access", access, max_age=int(session.get("expires_in", 3600)),
+                        httponly=True, secure=COOKIE_SECURE, samesite="strict", path="/")
+    response.set_cookie("nexora_refresh", refresh, max_age=60 * 60 * 24 * 30,
+                        httponly=True, secure=COOKIE_SECURE, samesite="strict", path="/")
+
+
+def _clear_identity_cookies(response: Response):
+    for name in ("nexora_access", "nexora_refresh"):
+        response.delete_cookie(name, path="/", httponly=True,
+                               secure=COOKIE_SECURE, samesite="strict")
+
+
+class AccountRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+@app.post("/auth/register")
+def auth_register(request: AccountRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account registration is not enabled.")
+    try:
+        result = identity.sign_up(request.email, request.password)
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if result["session"]:
+        _set_identity_cookies(response, result["session"])
+        return {"status": "authenticated", "user_id": result["user_id"]}
+    return {"status": "verification_required"}
+
+
+@app.post("/auth/login")
+def auth_login(request: AccountRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account login is not enabled.")
+    try:
+        result = identity.sign_in(request.email, request.password)
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from None
+    _set_identity_cookies(response, result["session"])
+    return {"status": "authenticated", "user_id": result["user_id"]}
+
+
+@app.post("/auth/refresh")
+def auth_refresh(request: Request, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account sessions are not enabled.")
+    try:
+        result = identity.refresh_session(request.cookies.get("nexora_refresh", ""))
+    except identity.IdentityError as exc:
+        _clear_identity_cookies(response)
+        raise HTTPException(status_code=401, detail=str(exc)) from None
+    _set_identity_cookies(response, result["session"])
+    return {"status": "refreshed", "user_id": result["user_id"]}
+
+
+class RecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class RecoveryCompletionRequest(BaseModel):
+    access_token: str = Field(min_length=20, max_length=8192)
+    refresh_token: str = Field(min_length=20, max_length=8192)
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.post("/auth/password")
+def auth_complete_recovery(request: RecoveryCompletionRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account recovery is not enabled.")
+    try:
+        result = identity.complete_password_recovery(
+            request.access_token, request.refresh_token, request.password
+        )
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    _set_identity_cookies(response, result["session"])
+    return {"status": "password_updated", "user_id": result["user_id"]}
+
+
+@app.post("/auth/recover")
+def auth_recover(request: RecoveryRequest):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account recovery is not enabled.")
+    try:
+        return identity.request_password_reset(request.email)
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.get("/auth/config")
+def auth_config():
+    mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
+    return {"mode": "account" if mode == "supabase" else "shared_token"}
+
+
+@app.get("/auth/me")
+def auth_me(request: Request):
+    user_id = getattr(request.state, "user_id", None)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Sign in required.")
+    return {"user_id": user_id}
 
 
 def project_path(project_id: str) -> Path:
@@ -724,6 +875,8 @@ def create_render(project_id: str, request: RenderRequest | None = None):
             "burn_subtitles": options.burn_subtitles,
             "size_bytes": output.stat().st_size
         }
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
@@ -732,6 +885,7 @@ def create_render(project_id: str, request: RenderRequest | None = None):
 
 @app.post("/projects/{project_id}/audio-export")
 def create_audio_export(project_id: str):
+    read_project(project_path(project_id))
     try:
         output = render_audio_mix(project_id)
         return {
@@ -749,6 +903,7 @@ def create_audio_export(project_id: str):
 
 @app.get("/audio-renders/{project_id}")
 def get_audio_export(project_id: str):
+    read_project(project_path(project_id))
     try:
         safe_id = str(uuid.UUID(project_id))
     except ValueError:
@@ -765,6 +920,7 @@ def get_audio_export(project_id: str):
 
 @app.get("/renders/{project_id}")
 def get_render(project_id: str, variant: str = "with-audio"):
+    read_project(project_path(project_id))
     if variant not in {"with-audio", "video-only"}:
         raise HTTPException(status_code=400, detail="Invalid render variant")
     output = EXPORTS / f"{uuid.UUID(project_id)}-{variant}.mp4"
@@ -779,9 +935,17 @@ def get_render(project_id: str, variant: str = "with-audio"):
 
 
 
+def _require_admin_account():
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() == "supabase":
+        allowed = {item.strip() for item in os.environ.get("NEXORA_ADMIN_USER_IDS", "").split(",") if item.strip()}
+        if not identity.current_user_id() or identity.current_user_id() not in allowed:
+            raise HTTPException(status_code=403, detail="Administrator access required.")
+
+
 @app.post("/admin/storage-smoke")
 def admin_storage_smoke():
     """Run a tiny authenticated cloud project/media round-trip and clean it up."""
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud smoke checks require server authentication.")
     if not persistence.supabase_enabled():
@@ -861,6 +1025,7 @@ class CloudBackupRequest(BaseModel):
 
 @app.post("/admin/cloud-backup")
 def download_cloud_backup(request: CloudBackupRequest):
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud backup requires server authentication.")
     if not persistence.supabase_enabled():
@@ -882,6 +1047,7 @@ async def upload_cloud_restore(
     passphrase: str = Form(..., min_length=12, max_length=256),
     file: UploadFile = File(...),
 ):
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud restore requires server authentication.")
     if not persistence.supabase_enabled():

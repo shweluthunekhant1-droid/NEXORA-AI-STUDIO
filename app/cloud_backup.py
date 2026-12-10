@@ -229,7 +229,7 @@ def restore_cloud_backup(encrypted: bytes, passphrase: str) -> dict:
 
     # Refuse to overwrite existing user data. Restore only into an empty target.
     for project in projects:
-        if persistence.get_project(str(project["id"])) is not None:
+        if persistence.project_id_exists(str(project["id"])):
             raise CloudBackupError("Restore target already contains one or more matching project IDs.")
 
     uploaded, saved = [], []

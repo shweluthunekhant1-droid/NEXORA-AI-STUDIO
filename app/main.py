@@ -4,6 +4,8 @@ import re
 import secrets
 import shutil
 import uuid
+import time
+from collections import deque
 from pathlib import Path
 from typing import Literal
 
@@ -30,6 +32,62 @@ EXPORTS.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
 MAX_VIDEO_SIZE = 100 * 1024 * 1024
+DEFAULT_PROJECT_STORAGE_LIMIT = 1024 * 1024 * 1024
+RATE_WINDOWS = {}
+RATE_WINDOW_SECONDS = 60
+
+
+def project_storage_limit() -> int:
+    try:
+        return max(1, int(os.environ.get(
+            "NEXORA_PROJECT_STORAGE_LIMIT_BYTES",
+            str(DEFAULT_PROJECT_STORAGE_LIMIT)
+        )))
+    except ValueError:
+        return DEFAULT_PROJECT_STORAGE_LIMIT
+
+
+def enforce_project_quota(project_id: str, incoming_bytes: int) -> None:
+    folder = ASSETS / str(uuid.UUID(project_id))
+    current = 0
+    if folder.is_dir():
+        for item in folder.rglob("*"):
+            if item.is_file():
+                try:
+                    current += item.stat().st_size
+                except OSError:
+                    continue
+    limit = project_storage_limit()
+    if current + incoming_bytes > limit:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Project storage quota exceeded ({limit} bytes). Remove existing assets or raise NEXORA_PROJECT_STORAGE_LIMIT_BYTES."
+        )
+
+
+def _rate_limit_for_path(path: str) -> tuple[int, str]:
+    if path == "/auth/session":
+        return 10, "auth"
+    if path.endswith(("/image", "/video")) or "/audio/" in path:
+        return 8, "upload"
+    return 120, "api"
+
+
+def _allow_request(key: str, limit: int, now: float | None = None) -> bool:
+    current = time.monotonic() if now is None else now
+    events = RATE_WINDOWS.setdefault(key, deque())
+    cutoff = current - RATE_WINDOW_SECONDS
+    while events and events[0] <= cutoff:
+        events.popleft()
+    if len(events) >= limit:
+        return False
+    events.append(current)
+    if len(RATE_WINDOWS) > 10000:
+        stale_keys = [name for name, values in RATE_WINDOWS.items() if not values or values[-1] <= cutoff]
+        for name in stale_keys[:5000]:
+            RATE_WINDOWS.pop(name, None)
+    return True
+
 
 def auth_required() -> bool:
     return os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
@@ -51,7 +109,17 @@ app = FastAPI(
 
 @app.middleware("http")
 async def enforce_api_auth(request: Request, call_next):
-    if not auth_required() or request.url.path in PUBLIC_PATHS:
+    if request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+    client_host = request.client.host if request.client else "unknown"
+    limit, bucket = _rate_limit_for_path(request.url.path)
+    if not _allow_request(f"{client_host}:{bucket}", limit):
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(RATE_WINDOW_SECONDS)},
+            content={"detail": "Too many requests. Please wait before trying again."}
+        )
+    if not auth_required():
         return await call_next(request)
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if len(configured_token) < 32:
@@ -279,6 +347,7 @@ async def upload_scene_image(
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
 
+    enforce_project_quota(safe_id, len(data))
     destination = folder / filename
     destination.write_bytes(data)
 
@@ -326,6 +395,7 @@ async def upload_scene_video(
     filename = f"{uuid.uuid4().hex}.{extension}"
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
     (folder / filename).write_bytes(data)
 
     video_url = f"/projects/{safe_id}/video-assets/{filename}"
@@ -379,6 +449,7 @@ async def upload_project_audio(
     filename = f"{uuid.uuid4().hex}.{extension}"
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
     (folder / filename).write_bytes(data)
 
     audio_url = f"/projects/{safe_id}/audio-assets/{filename}"

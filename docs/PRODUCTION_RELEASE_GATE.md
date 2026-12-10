@@ -1,18 +1,20 @@
 # NEXORA Official Production Release Gate
 
-**Audit date:** 2026-12-10 (refreshed after live docs deploy `ae58c2b`)  
+**Audit date:** 2026-12-10 (latest deployment verification)  
 **Current service:** Render preview at https://nexora-ai-studio.onrender.com  
 **Deployed branch:** `feature/scene-image-upload`  
 **Release status:** NOT APPROVED FOR OFFICIAL PRODUCTION
 
-## Evidence recorded
+## Latest verified evidence
 
-- Latest deployed commit: `ae58c2b5514efbbaa39ec096e7633896fba6db20` (release-gate documentation refresh; includes the previously deployed Supabase Auth and owner-scoped project code).
-- Provider integration commit: `30b677897968fa85ecc70c0b102f3d1118c88a92`.
-- GitHub Actions `NEXORA checks` run #335 and `NEXORA Python CI` run #169 both completed successfully on commit `ae58c2b5514efbbaa39ec096e7633896fba6db20`. Run #335 passed workflow tests and Docker image build. Run #169 passed compile, unit tests, ephemeral PostgreSQL owner-migration tests, and its configured Supabase connectivity check.
-- Latest Render deploy: `dep-dcd8bpgjo6nc739ckdog`, commit `ae58c2b5514efbbaa39ec096e7633896fba6db20`, status `live`.
+- Latest deployed commit: `8ee797e3285e571f55ca8c3a96d043a076ae764c` (root HEAD health-probe support test).
+- Latest Render deploy: `dep-dcd8fjh9jpbc73e190o0`, commit `8ee797e3285e571f55ca8c3a96d043a076ae764c`, status `live`.
+- GitHub Actions `NEXORA Python CI` run #175 (`48532055486`) completed successfully.
+- GitHub Actions `NEXORA checks` run #341 (`48532055533`) completed successfully; unit/workflow tests and Docker image build both passed.
+- Render logs for the latest deployment confirm application startup, `HEAD /` → HTTP 200, `GET /` → HTTP 200, and the platform message `Your service is live`.
+- The root route explicitly supports GET and HEAD, with a regression test for the empty HEAD response.
 - Render service: `NEXORA-AI-STUDIO` (`srv-dcd4nrqvcj2c73bhl0f0`), plan `free`, deployed from `feature/scene-image-upload` rather than `main`; this remains a preview deployment.
-- The Render deploy record confirms the latest deployment reached `live`. Earlier hosted service logs confirm the app started successfully and returned `GET /` with HTTP 200. Render's internal `HEAD /` probe returned 405 because no health-check path is configured; the service still reached `live`. The Python CI Supabase connectivity step passed against its configured preview hostname, which is separate from the primary service URL; do not treat that as proof that the primary service's `/health` route or its live account/storage mode is enabled.
+- PR #1 remains open and draft. The feature branch has not been merged into `main`.
 - Supabase schema audit found four NEXORA tables; all have RLS enabled and no client policies. The nullable `nexora_projects.owner_id` FK and owner/update index are applied and verified. Render account mode remains disabled.
 - Supabase security/performance/health checks completed. The only reported item was an informational RLS-enabled-without-policy lint notice on those four tables.
 - Prior authenticated storage smoke test reported successful materialization and cleanup.
@@ -39,6 +41,7 @@
 - Do not enable paid provider calls by default or use provider credentials without explicit account-owner approval.
 - Render Free local files are not durable storage. `SUPABASE_URL`, the publishable key, and the canonical recovery redirect are staged in Render; `SUPABASE_SECRET_KEY` is not configured, so the application intentionally remains on filesystem storage.
 - The latest Render environment-variable audit confirmed that `SUPABASE_SECRET_KEY`, `FAL_KEY`, and SMTP credentials are not present. Secret values were not retrieved or exposed.
+- The successful deployment and CI runs verify the preview build and automated tests only. They do not prove live Supabase mode, provider generation, Android UI acceptance, durable storage, or production readiness.
 
 ## Sign-off
 

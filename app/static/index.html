@@ -187,10 +187,12 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
    <div id="voiceoverStatus" class="muted">No voiceover uploaded.</div>
    <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="voiceoverDownload" hidden download style="color:#d7b66b">Download voiceover separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('voiceover')">Download normalized WAV</button>
    <label>Background music</label>
    <input id="musicFile" type="file" accept="audio/*" onchange="uploadAudioTrack('music')">
    <div id="musicStatus" class="muted">No background music uploaded.</div>
    <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="musicDownload" hidden download style="color:#d7b66b">Download music separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('music')">Download normalized WAV</button>
   </div>
   <div class="agent" id="outputSettingsPanel" style="margin:14px 0">
    <strong>၅။ Video Export ပြုလုပ်ရန်</strong>

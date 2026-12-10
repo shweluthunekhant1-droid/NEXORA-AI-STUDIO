@@ -51,3 +51,7 @@ The Round 4 panel is inserted into the Studio page. The previous paid-provider p
 - Video jobs persist the original prompt, attempt count, poll count, and timestamps. Failed jobs can be retried up to three total submissions.
 - Retry creates a new provider-side ComfyUI job while retaining the project job ID, so the Studio can continue polling the same job record.
 - This round does not install model weights or provision GPU compute. A private, compatible GPU worker remains required for actual Wan generation.
+
+## Challenge 2 — Worker capability preflight
+
+The Wan preflight now calls ComfyUI's read-only `/object_info` catalogue in addition to `/system_stats` and `/queue`. It checks that every configured workflow node class exists and that selected checkpoint/UNet/VAE/CLIP/LoRA model names appear in the worker's advertised choices. Missing nodes or model selections block the preflight and are shown in the Studio UI. This check does not load model weights or execute inference; `video_generation_verified` remains false until a real clip is generated, validated, and saved.

@@ -3,7 +3,9 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     NEXORA_DATA_DIR=/data \
-    PORT=8000
+    PORT=8000 \
+    NEXORA_REQUIRE_AUTH=true \
+    NEXORA_COOKIE_SECURE=true
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

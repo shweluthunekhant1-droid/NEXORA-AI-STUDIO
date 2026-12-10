@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: NEXORA AI STUDIO API
-  version: 0.3.0
+  version: 0.3.1
   description: >-
     Authenticated API for managing NEXORA projects, drafting scripts,
     checking production workflows, and rendering videos from supplied media.
     Rendering currently uses local FFmpeg; this API does not claim to generate
     original AI video footage.
 servers:
-  - url: https://nexora-ai-studio.onrender.com
+  - url: https://nexora-ai-studio-preview-lfm4.onrender.com
     description: NEXORA Render preview
 security:
   - bearerAuth: []
@@ -36,6 +36,18 @@ paths:
       responses:
         '200':
           description: System status without exposing credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /providers:
+    get:
+      operationId: getAIProviderStatus
+      summary: Check configured AI provider readiness without exposing secrets
+      responses:
+        '200':
+          description: Provider readiness
           content:
             application/json:
               schema:
@@ -260,6 +272,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /renders/{project_id}:
+    get:
+      operationId: getRenderedMP4
+      summary: Download the rendered MP4 for a project
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: variant
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [with-audio, video-only]
+            default: with-audio
+      responses:
+        '200':
+          description: Rendered MP4 video
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:

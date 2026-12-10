@@ -68,6 +68,14 @@ class AuthenticationTests(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             asyncio.run(run())
 
+    def test_protected_route_accepts_session_cookie(self):
+        async def run():
+            request = make_request("/projects", {"cookie": "nexora_session=" + self.token})
+            response = await enforce_api_auth(request, lambda _: asyncio.sleep(0, result=Response("ok")))
+            self.assertEqual(response.status_code, 200)
+        with patch.dict(os.environ, self.env, clear=True):
+            asyncio.run(run())
+
     def test_session_endpoint_sets_httponly_cookie(self):
         response = Response()
         with patch.dict(os.environ, self.env, clear=True):

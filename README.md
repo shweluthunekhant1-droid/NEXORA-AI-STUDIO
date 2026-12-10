@@ -124,7 +124,7 @@ read -s NEXORA_API_TOKEN
 export NEXORA_API_TOKEN
 curl --fail-with-body -sS -X POST \\
   -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
-  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/storage-smoke
+  https://nexora-ai-studio.onrender.com/admin/storage-smoke
 unset NEXORA_API_TOKEN
 ```
 
@@ -151,7 +151,7 @@ curl --fail-with-body -sS -X POST \\
   -H 'Content-Type: application/json' \\
   --data-binary "$(python -c 'import json,os; print(json.dumps({\"passphrase\":os.environ[\"NEXORA_BACKUP_PASSPHRASE\"]}))')" \\
   -o "$HOME/storage/downloads/NEXORA-cloud-backup.nxb" \\
-  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/cloud-backup
+  https://nexora-ai-studio.onrender.com/admin/cloud-backup
 ```
 
 Restore only into an empty target project database. The restore endpoint is intentionally separate and refuses to overwrite existing project IDs:
@@ -161,7 +161,7 @@ curl --fail-with-body -sS -X POST \\
   -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
   -F "passphrase=$NEXORA_BACKUP_PASSPHRASE" \\
   -F "file=@$HOME/storage/downloads/NEXORA-cloud-backup.nxb" \\
-  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/cloud-restore
+  https://nexora-ai-studio.onrender.com/admin/cloud-restore
 unset NEXORA_API_TOKEN NEXORA_BACKUP_PASSPHRASE
 ```
 

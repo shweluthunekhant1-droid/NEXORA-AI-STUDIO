@@ -53,4 +53,4 @@ Do not enable account mode yet. Configure the required Render secrets and Supaba
 
 - Password recovery now includes a recovery-link completion screen and server-side password update. It still requires a configured HTTPS redirect URL, Supabase Auth redirect allowlisting, real SMTP delivery, and live end-to-end verification.
 - Distributed rate limiting, account deletion/export, email-change flow, support contact, privacy/retention disclosures, and incident response remain release requirements.
-- No production migration, Render environment change, provider key, paid generation, or deployment is performed by this branch.
+- The nullable owner migration has been applied and verified. Render now has the Supabase URL, publishable key, and canonical recovery redirect configured, but no server-only secret key has been added and no account-mode switch has been enabled. No provider key or paid generation has been enabled.

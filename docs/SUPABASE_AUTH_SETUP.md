@@ -1,6 +1,6 @@
 # Enabling NEXORA Supabase Account Mode (Preview Only)
 
-This document describes the required configuration for a future isolated preview. It does not authorize production rollout.
+This document describes the required configuration for a controlled account-mode preview. The nullable `owner_id` migration has been applied and verified on the connected Supabase project; production rollout is still blocked on secrets, email delivery, and live account-isolation QA.
 
 ## Required Supabase settings
 
@@ -31,9 +31,9 @@ Never place these values in Git, frontend code, issue comments, or chat. Never u
 
 The migration `supabase/migrations/20261210_add_nexora_project_owner.sql` adds a nullable `owner_id` foreign key to `auth.users(id)` and an index; it does not assign legacy records to anyone. CI verifies the migration against ephemeral PostgreSQL, including idempotency and preservation of legacy NULL rows. This does not replace a live Supabase validation.
 
-A read-only live audit is recorded in [LIVE_SUPABASE_PREFLIGHT_20261210.md](LIVE_SUPABASE_PREFLIGHT_20261210.md). At that audit, the live project had zero Auth users and zero NEXORA rows, but `owner_id` was absent and no migration history was recorded. RLS was enabled on all four application tables, with no client policies and no SELECT/INSERT grants for `anon` or `authenticated`; the private media bucket was non-public and empty.
+A read-only live audit is recorded in [LIVE_SUPABASE_PREFLIGHT_20261210.md](LIVE_SUPABASE_PREFLIGHT_20261210.md). The initial audit found zero Auth users and zero NEXORA rows, and no applied migration history. The additive owner migration was subsequently applied and verified; all four NEXORA tables remain empty. RLS was enabled on all four application tables, with no client policies and no SELECT/INSERT grants for `anon` or `authenticated`; the private media bucket was non-public and empty.
 
-Do not enable account mode or change Render environment variables yet. The live owner migration still requires explicit approval and post-migration verification, followed by two-account registration, login, refresh, recovery, logout, and cross-account isolation tests. A NULL owner row is not visible to account users.
+Do not enable account mode yet. Configure the required Render secrets and Supabase Auth email settings, then complete two-account registration, login, refresh, recovery, logout, and cross-account isolation tests before switching the live service to account mode. A NULL owner row is not visible to account users.
 
 ## Verification checklist
 

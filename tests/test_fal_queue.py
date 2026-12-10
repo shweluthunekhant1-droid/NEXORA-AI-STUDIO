@@ -60,5 +60,45 @@ class FalQueueConfigurationTests(unittest.TestCase):
                 fal_queue._trusted_queue_url(url)
 
 
+
+class FalQueueStateValidationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_check_rejects_unknown_queue_status(self):
+        import httpx
+
+        def handler(request):
+            return httpx.Response(200, json={"status": "FAILED"})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        request = {
+            "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678/status",
+            "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678",
+        }
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            with self.assertRaises(fal_queue.FalProviderError):
+                await fal_queue.check(request)
+
+    async def test_submit_rejects_unknown_queue_status(self):
+        import httpx
+
+        def handler(request):
+            return httpx.Response(200, json={
+                "request_id": "12345678-abcd",
+                "status": "FAILED",
+                "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd/status",
+                "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd",
+            })
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            with self.assertRaises(fal_queue.FalProviderError):
+                await fal_queue.submit("image", {"prompt": "test"})
+
+
 if __name__ == "__main__":
     unittest.main()

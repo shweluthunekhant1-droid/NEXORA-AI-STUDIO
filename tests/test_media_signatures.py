@@ -35,6 +35,7 @@ class MediaSignatureTests(unittest.TestCase):
         self.assertIsNone(detect_audio_extension(b"not an audio file"))
         self.assertIsNone(detect_video_extension(b""))
         self.assertIsNone(detect_video_extension(b"not a video file"))
+        self.assertIsNone(detect_video_extension(b"\\x00\\x00\\x00\\x18ftypM4A " + b"\\x00" * 8))
 
 
 if __name__ == "__main__":

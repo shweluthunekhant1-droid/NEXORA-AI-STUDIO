@@ -8,7 +8,7 @@ import app.main as main
 
 
 class ProviderGenerationReadinessTests(unittest.TestCase):
-    def test_generation_route_rejects_unwired_provider_before_project_lookup(self):
+    def test_generation_route_rejects_unwired_provider_after_project_lookup(self):
         env = {
             "NEXORA_ENABLE_EXTERNAL_PROVIDERS": "true",
             "NEXORA_ALLOW_PAID_GENERATION": "true",

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 
 AGENTS = {
@@ -19,27 +20,84 @@ AGENTS = {
     }
 }
 
-def create_plan(title: str, idea: str, language: str = "en"):
-    scenes = [
-        {
-            "scene": 1,
-            "purpose": "Opening",
-            "visual": f"Establish the world of: {idea}",
-            "duration_seconds": 5
-        },
-        {
-            "scene": 2,
-            "purpose": "Main story",
-            "visual": "Show the central idea with cinematic visuals",
-            "duration_seconds": 8
-        },
-        {
-            "scene": 3,
-            "purpose": "Ending",
-            "visual": "Close with a memorable final shot",
-            "duration_seconds": 5
-        }
+
+def _split_story(idea: str, max_scenes: int = 12) -> list[str]:
+    """Split a creator's story into editable scene beats without losing Burmese text."""
+    source = str(idea or "").strip()
+    if not source:
+        return []
+
+    parts = [
+        item.strip()
+        for item in re.split(r"(?<=[။!?])\s*|[\r\n]+", source)
+        if item.strip()
     ]
+
+    # Long single-paragraph stories still become manageable scene beats.
+    beats = []
+    for part in parts:
+        if len(part) <= 280:
+            beats.append(part)
+            continue
+        words = part.split()
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if len(candidate) > 240 and current:
+                beats.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            beats.append(current)
+
+    return beats[:max_scenes]
+
+
+def create_plan(title: str, idea: str, language: str = "en"):
+    """Create an editable scene plan from the user's actual story text.
+
+    This is deterministic story segmentation, not AI writing or media generation.
+    """
+    beats = _split_story(idea)
+    is_burmese = str(language or "").lower().split("-", 1)[0] == "my"
+    purposes = (
+        ["အစပိုင်း", "ဇာတ်လမ်းတိုးတက်မှု", "အဓိကဖြစ်ရပ်", "အဆုံးသတ်"]
+        if is_burmese
+        else ["Opening", "Story development", "Key moment", "Ending"]
+    )
+
+    scenes = []
+    for index, beat in enumerate(beats, start=1):
+        if len(beats) == 1:
+            purpose = purposes[0]
+        elif index == 1:
+            purpose = purposes[0]
+        elif index == len(beats):
+            purpose = purposes[-1]
+        elif index == (len(beats) + 1) // 2:
+            purpose = purposes[2]
+        else:
+            purpose = purposes[1]
+
+        scenes.append({
+            "scene": index,
+            "purpose": purpose,
+            "visual": beat,
+            "subtitle_text": beat,
+            "narration_text": beat,
+            "duration_seconds": 5 if len(beat) < 90 else 7,
+        })
+
+    if not scenes:
+        scenes = [{
+            "scene": 1,
+            "purpose": purposes[0],
+            "visual": str(idea).strip(),
+            "subtitle_text": str(idea).strip(),
+            "narration_text": str(idea).strip(),
+            "duration_seconds": 5,
+        }]
 
     return {
         "title": title,
@@ -50,6 +108,7 @@ def create_plan(title: str, idea: str, language: str = "en"):
         "agents": list(AGENTS.keys()),
         "scenes": scenes,
         "generation": {
+            "scene_plan": "story_segmented",
             "image": "not_connected",
             "video": "not_connected",
             "voice": "not_connected",
@@ -89,19 +148,19 @@ def run_agent_workflow(project: dict, ffmpeg_available: bool = False):
         "pipeline": {
             "director": {
                 "status": "completed" if scenes else "blocked",
-                "output": f"Reviewed {len(scenes)} scene(s)."
+                "output": f"Prepared {len(scenes)} editable scene beat(s) from the supplied story."
             },
             "script": {
                 "status": "draft_available" if project.get("script") else "draft_generator_ready",
-                "output": "Editable scene-derived narration and timed subtitles are available; AI copywriting and translation are not connected."
+                "output": "Editable narration and timed subtitles are prepared from the scene text; no AI copywriting or translation was performed."
             },
             "visual": {
                 "status": "provider_required",
-                "output": "Image, video, voice and music generation providers are not connected."
+                "output": "AI image, video, voice and music generation providers are not connected. Uploaded media can be used in the editor."
             },
             "editor": {
                 "status": "ready" if render_ready else "needs_attention",
-                "output": "Local FFmpeg render is available." if render_ready else "Resolve scene validation and rendering requirements."
+                "output": "Local FFmpeg render is available." if render_ready else "Resolve scene validation and server rendering requirements."
             }
         },
         "quality_check": {
@@ -111,5 +170,6 @@ def run_agent_workflow(project: dict, ffmpeg_available: bool = False):
             "render_ready": render_ready,
             "warnings": warnings
         },
-        "next_action": "Connect an approved media provider for AI generation." if render_ready else "Fix the listed warnings before rendering."
+        "next_action": "Upload or connect visual media, then export the video." if render_ready else "Fix the listed warnings before rendering."
     }
+}

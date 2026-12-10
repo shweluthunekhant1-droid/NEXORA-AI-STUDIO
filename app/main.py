@@ -293,14 +293,12 @@ def auth_complete_recovery(request: RecoveryCompletionRequest, response: Respons
     if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
         raise HTTPException(status_code=404, detail="Account recovery is not enabled.")
     try:
-        result = identity.update_password(request.access_token, request.password)
+        result = identity.complete_password_recovery(
+            request.access_token, request.refresh_token, request.password
+        )
     except identity.IdentityError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-    _set_identity_cookies(response, {
-        "access_token": request.access_token,
-        "refresh_token": request.refresh_token,
-        "expires_in": 3600,
-    })
+    _set_identity_cookies(response, result["session"])
     return {"status": "password_updated", "user_id": result["user_id"]}
 
 

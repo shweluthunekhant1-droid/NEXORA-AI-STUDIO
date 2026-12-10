@@ -8,8 +8,8 @@ info:
     Rendering currently uses local FFmpeg; this API does not claim to generate
     original AI video footage.
 servers:
-  - url: https://nexora-ai-studio-preview-lfm4.onrender.com
-    description: NEXORA Render preview
+  - url: https://nexora-ai-studio.onrender.com
+    description: NEXORA Render service
 security:
   - bearerAuth: []
 paths:

@@ -1,12 +1,14 @@
 import json
 import os
 import re
+import secrets
 import shutil
 import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Request
+from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
@@ -30,11 +32,69 @@ MAX_IMAGE_SIZE = 8 * 1024 * 1024
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
 MAX_VIDEO_SIZE = 100 * 1024 * 1024
 
+REQUIRE_AUTH = os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
+COOKIE_SECURE = os.environ.get("NEXORA_COOKIE_SECURE", "true").strip().lower() in {"1", "true", "yes", "on"}
+SESSION_COOKIE = "nexora_session"
+PUBLIC_PATHS = {"/", "/health", "/studio", "/auth/session"}
+
 app = FastAPI(
     title="NEXORA AI STUDIO",
     description="Multi-agent AI media production studio",
-    version="0.2.0"
+    version="0.3.0",
+    docs_url=None if REQUIRE_AUTH else "/docs",
+    redoc_url=None if REQUIRE_AUTH else "/redoc",
+    openapi_url=None if REQUIRE_AUTH else "/openapi.json"
 )
+
+
+@app.middleware("http")
+async def enforce_api_auth(request: Request, call_next):
+    if not REQUIRE_AUTH or request.url.path in PUBLIC_PATHS:
+        return await call_next(request)
+    configured_token = os.environ.get("NEXORA_API_TOKEN", "")
+    if len(configured_token) < 32:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Server authentication is required but NEXORA_API_TOKEN is not configured."}
+        )
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    cookie_token = request.cookies.get(SESSION_COOKIE, "")
+    if not (
+        (bearer and secrets.compare_digest(bearer, configured_token))
+        or (cookie_token and secrets.compare_digest(cookie_token, configured_token))
+    ):
+        return JSONResponse(status_code=401, content={"detail": "Authentication required."})
+    return await call_next(request)
+
+
+class SessionRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=512)
+
+
+@app.post("/auth/session")
+def create_auth_session(request: SessionRequest, response: Response):
+    configured_token = os.environ.get("NEXORA_API_TOKEN", "")
+    if not REQUIRE_AUTH or len(configured_token) < 32:
+        raise HTTPException(status_code=503, detail="Session authentication is not configured.")
+    if not secrets.compare_digest(request.token, configured_token):
+        raise HTTPException(status_code=401, detail="Invalid access token.")
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=configured_token,
+        max_age=12 * 60 * 60,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="strict",
+        path="/"
+    )
+    return {"status": "authenticated", "expires_in_seconds": 12 * 60 * 60}
+
+
+@app.delete("/auth/session")
+def delete_auth_session(response: Response):
+    response.delete_cookie(key=SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="strict")
+    return {"status": "signed_out"}
 
 
 def project_path(project_id: str) -> Path:

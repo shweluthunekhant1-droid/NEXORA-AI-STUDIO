@@ -59,6 +59,11 @@ jobs:
         env:
           DATABASE_URL: postgresql://nexora:nexora_test_password@127.0.0.1:5432/nexora_test
         run: python scripts/test_owner_migration.py
+      - name: Build production runtime image
+        run: |
+          docker build --pull=false -t nexora-ai-studio:ci .
+          docker run --rm --entrypoint sh nexora-ai-studio:ci -c \
+            'ffmpeg -version >/dev/null && ffprobe -version >/dev/null && (magick -version >/dev/null 2>&1 || convert -version >/dev/null 2>&1) && sox --version >/dev/null && echo "PASS: runtime media tools available"'
       - name: Verify deployed preview health
         if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/provider-integration-readiness-fix') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/provider-integration-readiness-fix')
         env:

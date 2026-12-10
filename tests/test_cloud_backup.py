@@ -30,7 +30,7 @@ class CloudBackupTests(unittest.TestCase):
         self.assertTrue(encrypted.startswith(cloud_backup.MAGIC))
         saved, uploaded = [], []
         with (
-            patch.object(cloud_backup.persistence, "get_project", return_value=None),
+            patch.object(cloud_backup.persistence, "project_id_exists", return_value=False),
             patch.object(cloud_backup.persistence, "save_project", side_effect=lambda p: saved.append(p)),
             patch.object(cloud_backup.storage, "upload_object", side_effect=lambda *args: uploaded.append(args)),
         ):
@@ -46,7 +46,7 @@ class CloudBackupTests(unittest.TestCase):
 
     def test_restore_refuses_to_overwrite_existing_project(self):
         encrypted = self._create()
-        with patch.object(cloud_backup.persistence, "get_project", return_value={"id": self.project_id}):
+        with patch.object(cloud_backup.persistence, "project_id_exists", return_value=True):
             with self.assertRaisesRegex(cloud_backup.CloudBackupError, "already contains"):
                 cloud_backup.restore_cloud_backup(encrypted, "correct horse battery staple")
 

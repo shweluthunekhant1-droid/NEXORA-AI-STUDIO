@@ -152,6 +152,7 @@ async def poll_film_video(project_id: str, request_id: str):
         if scene is None:
             raise HTTPException(status_code=404, detail="Target scene no longer exists.")
         scene["video"] = video_url
+        scene["video_source"] = "wan2.2"
         job.update({"status": "completed", "video_url": video_url, "size_bytes": len(data),
                     "completed_at": datetime.now(timezone.utc).isoformat()})
         main.save_project(path, project)

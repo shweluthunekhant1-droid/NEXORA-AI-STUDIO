@@ -59,7 +59,9 @@ class Round3MediaAdapterTests(unittest.TestCase):
     def test_wan_worker_preflight_reports_gpu_and_queue_without_generation(self):
         from app.providers.round3_media_adapters import check_wan_worker
         class FakeResponse:
-            def __init__(self, payload): self.payload = payload
+            def __init__(self, payload):
+                self.payload = payload
+                self.content = json.dumps(payload).encode()
             def raise_for_status(self): return None
             def json(self): return self.payload
         class FakeClient:
@@ -69,10 +71,12 @@ class Round3MediaAdapterTests(unittest.TestCase):
             async def get(self, url):
                 if url.endswith("/system_stats"):
                     return FakeResponse({"devices": [{"type": "cuda", "vram_total": 24 * 1024 ** 3}]})
-                return FakeResponse({"queue_running": [["job", 1]], "queue_pending": []})
+                if url.endswith("/queue"):
+                    return FakeResponse({"queue_running": [["job", 1]], "queue_pending": []})
+                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}}, "UNETLoader": {"input": {"required": {"unet_name": [["wan22.safetensors"], {}]}}}})
         env = {
             "NEXORA_WAN_BASE_URL": "https://worker.example",
-            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}}),
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}, "10": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan22.safetensors"}}}),
             "NEXORA_WAN_PROMPT_NODE_ID": "6",
         }
         with patch.dict(os.environ, env, clear=True), patch("app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient):
@@ -86,7 +90,9 @@ class Round3MediaAdapterTests(unittest.TestCase):
     def test_wan_worker_preflight_does_not_mark_cpu_only_worker_ready(self):
         from app.providers.round3_media_adapters import check_wan_worker
         class FakeResponse:
-            def __init__(self, payload): self.payload = payload
+            def __init__(self, payload):
+                self.payload = payload
+                self.content = json.dumps(payload).encode()
             def raise_for_status(self): return None
             def json(self): return self.payload
         class FakeClient:
@@ -95,7 +101,8 @@ class Round3MediaAdapterTests(unittest.TestCase):
             async def __aexit__(self, *args): return False
             async def get(self, url):
                 if url.endswith("/system_stats"): return FakeResponse({"devices": [{"type": "cpu", "vram_total": 0}]})
-                return FakeResponse({"queue_running": [], "queue_pending": []})
+                if url.endswith("/queue"): return FakeResponse({"queue_running": [], "queue_pending": []})
+                return FakeResponse({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {"multiline": True}]}}}})
         env = {
             "NEXORA_WAN_BASE_URL": "https://worker.example",
             "NEXORA_WAN_WORKFLOW_JSON": json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}}}),
@@ -105,6 +112,74 @@ class Round3MediaAdapterTests(unittest.TestCase):
             result = asyncio.run(check_wan_worker())
         self.assertEqual(result["status"], "worker_connected_no_gpu")
         self.assertFalse(result["gpu_detected"])
+
+    def test_wan_preflight_blocks_when_selected_unet_is_missing(self):
+        from app.providers.round3_media_adapters import check_wan_worker
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+                self.content = json.dumps(payload).encode()
+            def raise_for_status(self): pass
+            def json(self): return self.payload
+        class Client:
+            def __init__(self, *args, **kwargs): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def get(self, url):
+                if url.endswith("/system_stats"):
+                    return Response({"devices": [{"type": "cuda", "vram_total": 16 * 1024 ** 3}]})
+                if url.endswith("/queue"):
+                    return Response({"queue_running": [], "queue_pending": []})
+                return Response({
+                    "CLIPTextEncode": {"input": {"required": {"text": ["STRING", {}]}}},
+                    "UNETLoader": {"input": {"required": {"unet_name": [["wan22-present.safetensors"], {}]}}},
+                })
+        workflow = {
+            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}},
+            "10": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan22-missing.safetensors"}},
+        }
+        env = {
+            "NEXORA_WAN_BASE_URL": "https://worker.example",
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps(workflow),
+            "NEXORA_WAN_PROMPT_NODE_ID": "6",
+        }
+        with patch.dict(os.environ, env, clear=True), patch("app.providers.round3_media_adapters.httpx.AsyncClient", Client):
+            result = asyncio.run(check_wan_worker())
+        self.assertEqual(result["status"], "worker_connected_missing_models")
+        self.assertEqual(result["missing_models"][0]["selected"], "wan22-missing.safetensors")
+        self.assertFalse(result["video_generation_verified"])
+
+    def test_wan_preflight_blocks_when_custom_node_is_missing(self):
+        from app.providers.round3_media_adapters import check_wan_worker
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+                self.content = json.dumps(payload).encode()
+            def raise_for_status(self): pass
+            def json(self): return self.payload
+        class Client:
+            def __init__(self, *args, **kwargs): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def get(self, url):
+                if url.endswith("/system_stats"):
+                    return Response({"devices": [{"type": "cuda", "vram_total": 16 * 1024 ** 3}]})
+                if url.endswith("/queue"):
+                    return Response({"queue_running": [], "queue_pending": []})
+                return Response({"CLIPTextEncode": {"input": {"required": {"text": ["STRING", {}]}}}})
+        env = {
+            "NEXORA_WAN_BASE_URL": "https://worker.example",
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({
+                "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}},
+                "99": {"class_type": "WanVideoSampler", "inputs": {}},
+            }),
+            "NEXORA_WAN_PROMPT_NODE_ID": "6",
+        }
+        with patch.dict(os.environ, env, clear=True), patch("app.providers.round3_media_adapters.httpx.AsyncClient", Client):
+            result = asyncio.run(check_wan_worker())
+        self.assertEqual(result["status"], "worker_connected_missing_nodes")
+        self.assertEqual(result["missing_nodes"], ["WanVideoSampler"])
+
 
 if __name__ == "__main__":
     unittest.main()

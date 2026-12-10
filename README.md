@@ -113,3 +113,23 @@ Available visual treatments:
 - Noir: monochrome contrast.
 
 Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until real translation/TTS models are connected and tested, enter localized subtitle/narration text yourself or upload your own recorded voiceover. The local renderer creates a scene-based MP4 from uploaded source clips and/or still images, not newly generated AI cinematic footage.
+
+
+## Authenticated cloud storage smoke test
+
+The preview exposes an owner-authenticated temporary round-trip check at `POST /admin/storage-smoke`. It creates one temporary project row and a tiny test image in the private bucket, reads both back, materializes the media into the renderer cache, verifies the bytes, then removes the temporary row and object. It is disabled unless server authentication is enabled and the Supabase backend is selected. Run it from Termux with the owner token kept in a local shell variable; never paste the token into chat or commit it:
+
+```bash
+read -s NEXORA_API_TOKEN
+export NEXORA_API_TOKEN
+curl --fail-with-body -sS -X POST \\
+  -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
+  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/storage-smoke
+unset NEXORA_API_TOKEN
+```
+
+A successful response reports project write/read, media upload/download, render-cache restore, and temporary-data cleanup. A failed cleanup is a release blocker; inspect the private bucket and project table before retrying.
+
+## Backup and restore verification
+
+The local data-directory archive helper has automated integrity and restore tests. It is not, by itself, a backup of the hosted Supabase database or private bucket. Production remains blocked until an encrypted off-platform backup of cloud project rows and referenced private objects, plus a restore drill into an isolated target, has been completed.

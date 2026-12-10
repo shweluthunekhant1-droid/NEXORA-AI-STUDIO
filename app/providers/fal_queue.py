@@ -99,6 +99,9 @@ async def submit(capability: str, payload: dict) -> dict:
     request_id = str(data.get("request_id") or "")
     if not re.fullmatch(r"[A-Za-z0-9-]{8,100}", request_id):
         raise FalProviderError("Provider returned an invalid request ID.")
+    status_value = str(data.get("status") or "IN_QUEUE")
+    if status_value not in {"IN_QUEUE", "IN_PROGRESS", "COMPLETED"}:
+        raise FalProviderError("Provider returned an unknown queue status.")
     status_url = _trusted_queue_url(str(data.get("status_url") or ""))
     response_url = _trusted_queue_url(str(data.get("response_url") or ""))
     return {
@@ -106,7 +109,7 @@ async def submit(capability: str, payload: dict) -> dict:
         "model": model,
         "status_url": status_url,
         "response_url": response_url,
-        "status": str(data.get("status") or "IN_QUEUE"),
+        "status": status_value,
         "queue_position": data.get("queue_position"),
     }
 
@@ -121,14 +124,17 @@ async def check(request: dict) -> dict:
             status_response.raise_for_status()
             status = status_response.json()
             result = None
-            if status.get("status") == "COMPLETED":
+            if status.get("status") == "COMPLETED" and not status.get("error"):
                 result_response = await client.get(response_url, headers=headers)
                 result_response.raise_for_status()
                 result = result_response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise FalProviderError("fal status/result request failed.") from exc
+    status_value = str(status.get("status") or "UNKNOWN")
+    if status_value not in {"IN_QUEUE", "IN_PROGRESS", "COMPLETED"}:
+        raise FalProviderError("fal returned an unknown queue status.")
     return {
-        "status": str(status.get("status") or "UNKNOWN"),
+        "status": status_value,
         "queue_position": status.get("queue_position"),
         "error": str(status.get("error") or "")[:500] or None,
         "result": result,

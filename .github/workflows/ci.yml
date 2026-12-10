@@ -53,11 +53,16 @@ jobs:
         env:
           DATABASE_URL: postgresql://nexora:nexora_test_password@127.0.0.1:5432/nexora_test
         run: python scripts/test_owner_migration.py
+      - name: Build and verify production runtime image and media toolchain
+        run: |
+          docker build --pull=false -t nexora-ai-studio:ci .
+          docker run --rm --network host -v "$PWD:/workspace:ro" -w /workspace --entrypoint sh nexora-ai-studio:ci -c \
+            'python scripts/check_media_toolchain.py && python -m unittest discover -s tests -p "test_media_tools.py" -v'
       - name: Verify deployed preview health
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/scene-image-upload'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/provider-integration-readiness-fix') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/provider-integration-readiness-fix')
         env:
-          HEALTH_URL: https://nexora-ai-studio.onrender.com/health
-          ROOT_URL: https://nexora-ai-studio.onrender.com/
+          HEALTH_URL: https://nexora-provider-readiness-preview.onrender.com/health
+          ROOT_URL: https://nexora-provider-readiness-preview.onrender.com/
         run: |
           python - <<'PY'
           import json

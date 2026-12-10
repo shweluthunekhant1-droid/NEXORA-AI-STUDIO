@@ -1,19 +1,19 @@
 """Safe, opt-in provider configuration discovery.
 
 This module never returns credentials and never makes external API calls.
+Only providers with a wired generation adapter are advertised.
 """
 import os
 
 
 PROVIDER_ENV = {
     "fal": "FAL_KEY",
-    "openai": "OPENAI_API_KEY",
 }
 
 CAPABILITIES = {
-    "image": ("fal", "openai"),
+    "image": ("fal",),
     "video": ("fal",),
-    "voice": ("openai", "fal"),
+    "voice": ("fal",),
     "music": ("fal",),
 }
 

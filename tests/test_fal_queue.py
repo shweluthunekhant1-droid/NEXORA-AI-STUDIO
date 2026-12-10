@@ -60,5 +60,101 @@ class FalQueueConfigurationTests(unittest.TestCase):
                 fal_queue._trusted_queue_url(url)
 
 
+
+class FalQueueStateValidationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_check_rejects_unknown_queue_status(self):
+        import httpx
+
+        def handler(request):
+            return httpx.Response(200, json={"status": "FAILED"})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        request = {
+            "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678/status",
+            "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678",
+        }
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            with self.assertRaises(fal_queue.FalProviderError):
+                await fal_queue.check(request)
+
+    async def test_submit_rejects_unknown_queue_status(self):
+        import httpx
+
+        def handler(request):
+            return httpx.Response(200, json={
+                "request_id": "12345678-abcd",
+                "status": "FAILED",
+                "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd/status",
+                "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd",
+            })
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            with self.assertRaises(fal_queue.FalProviderError):
+                await fal_queue.submit("image", {"prompt": "test"})
+
+
+
+    async def test_completed_failed_job_returns_error_without_fetching_result(self):
+        import httpx
+        calls = []
+
+        def handler(request):
+            calls.append(request.url.path)
+            return httpx.Response(200, json={
+                "status": "COMPLETED",
+                "error": "Model execution failed",
+            })
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        request = {
+            "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678/status",
+            "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678",
+        }
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            result = await fal_queue.check(request)
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["error"], "Model execution failed")
+        self.assertIsNone(result["result"])
+        self.assertEqual(len(calls), 1)
+
+
+
+    async def test_submit_preserves_valid_queue_handle_fields(self):
+        import httpx
+
+        def handler(request):
+            self.assertEqual(request.url.host, "queue.fal.run")
+            self.assertEqual(request.headers["Authorization"], "Key test-secret")
+            return httpx.Response(200, json={
+                "request_id": "12345678-abcd",
+                "status": "IN_QUEUE",
+                "status_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd/status",
+                "response_url": "https://queue.fal.run/fal-ai/flux/requests/12345678-abcd",
+                "queue_position": 3,
+            })
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        with (
+            patch.dict(os.environ, {"FAL_KEY": "test-secret"}, clear=True),
+            patch("app.providers.fal_queue.httpx.AsyncClient", return_value=client),
+        ):
+            result = await fal_queue.submit("image", {"prompt": "test"})
+        self.assertEqual(result["request_id"], "12345678-abcd")
+        self.assertEqual(result["model"], fal_queue.DEFAULT_MODELS["image"])
+        self.assertEqual(result["status"], "IN_QUEUE")
+        self.assertEqual(result["queue_position"], 3)
+        self.assertNotIn("test-secret", repr(result))
+
+
 if __name__ == "__main__":
     unittest.main()

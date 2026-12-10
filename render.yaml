@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    branch: feature/scene-image-upload
+    branch: feature/provider-integration-readiness-fix
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: true
@@ -18,6 +18,8 @@ services:
       - key: NEXORA_API_TOKEN
         generateValue: true
       - key: NEXORA_ENABLE_EXTERNAL_PROVIDERS
+        value: "false"
+      - key: NEXORA_ALLOW_PAID_GENERATION
         value: "false"
       - key: NEXORA_STORAGE_BACKEND
         value: "filesystem"

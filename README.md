@@ -1,19 +1,19 @@
 # NEXORA AI STUDIO
 
-Android/Termux-first multi-agent media production workspace.
+Web-first multi-agent media production workspace. Repository changes and CI validation are managed through GitHub.
 
 ## Current capabilities
 - FastAPI application and local JSON project storage.
 - Four-agent orchestration: Director, Script, Visual/Media, and Editor & QA.
 - Scene planning and scene editing APIs.
-- JPG, PNG, and WebP scene-image upload (8 MB max) plus per-scene MP4, MOV, WebM, and MKV video uploads (100 MB max).
+- JPG, PNG, and WebP scene-image upload (8 MB max), automatically orientation-corrected, metadata-stripped, and bounded to a 2048px longest edge when ImageMagick is installed; plus per-scene MP4, MOV, WebM, and MKV video uploads (100 MB max).
 - Local FFmpeg MP4 rendering and render retrieval.
 - Agent workflow readiness checks with persisted QA reports.
 - Provider capability registry for image, video, voice, and music.
 - Dashboard and API provider status without exposing credentials.
 - Dashboard controls for running and viewing the workflow report.
 - Editable scene-derived narration drafts and timed SRT subtitle export.
-- Project voiceover and background-music uploads with content-signature validation.
+- Project voiceover and background-music uploads with content-signature validation, plus optional SoX-normalized WAV downloads that leave the original track unchanged.
 - Optional FFmpeg voiceover/music mix in the final MP4 render.
 - Separate video-only and video-with-audio exports.
 - Selectable visual treatments: cinematic, documentary, clean, trailer, anime-colour treatment, and noir.
@@ -53,7 +53,7 @@ Open `http://127.0.0.1:8000/studio`.
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.
 - `GET /projects/{project_id}/workflow` returns the latest saved report.
 
-The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. AI image/video/voice/music generation requires configured media providers. A guarded fal queue adapter is code-integrated for all four capabilities, but remains disabled by default and has not been live-validated without provider credentials. No paid API is called automatically.
+The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. A guarded fal queue adapter is code-integrated for Image, Video, Voice, and Music. The provider registry advertises only fal because that is the adapter the generation routes actually call. The Studio readiness check and server endpoint both fail closed unless the selected capability is configured, both deployment switches are enabled, and the user explicitly confirms each request. No live generation has been validated because the preview has no configured FAL_KEY; no paid request is sent automatically. The Studio restores the most recent provider job when a project is reopened. `GET /projects/{project_id}/generation-jobs` returns only safe job metadata and saved media references (never queue URLs or credentials), allowing the dashboard to resume status checks after a page refresh. Scene attachment choices are populated from the active project's actual scene list.
 
 ## Script and subtitle API
 - `POST /projects/{project_id}/script/generate` creates a draft from existing scene metadata.
@@ -74,7 +74,7 @@ All draft wording is derived from the user's own scene descriptions and requires
 - Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
 
 ## Render requirements and honest limitations
-Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. A scene can use an uploaded video clip or a still image/card; uploaded clips are resized/cropped and receive the selected colour/style overlays and optional burned subtitles. The cinematic/trailer presets apply camera movement to still scenes; they do not generate new AI footage or animation. Source-clip audio is muted in the render, so upload voiceover/music separately. AI translation and automatic subtitle generation still require language-model adapters. Voice generation has a guarded fal adapter but is not live-validated until credentials and a deliberate provider test are supplied; AI video generation likewise requires the guarded provider integration to be configured and tested. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
+Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. ImageMagick optimizes uploaded scene images when available; SoX can export a normalized WAV copy of an uploaded voiceover or music track from the Studio UI. These tools process supplied media and do not generate AI media. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. A scene can use an uploaded video clip or a still image/card; uploaded clips are resized/cropped and receive the selected colour/style overlays and optional burned subtitles. The cinematic/trailer presets apply camera movement to still scenes; they do not generate new AI footage or animation. Source-clip audio is muted in the render, so upload voiceover/music separately. AI translation and automatic subtitle generation still require language-model adapters. Voice generation has a guarded fal adapter but is not live-validated until credentials and a deliberate provider test are supplied; AI video generation likewise requires the guarded provider integration to be configured and tested. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.
@@ -91,9 +91,9 @@ Keep API keys in environment variables or a local `.env` file. Never commit secr
 
 ## External provider configuration
 
-External generation is disabled by default. Copy `.env.example` to a local `.env` file, select only supported providers, and keep credentials in environment variables or deployment secrets. Set `NEXORA_ENABLE_EXTERNAL_PROVIDERS=true` only after reviewing provider pricing and limits.
+External generation is disabled by default. Copy `.env.example` to a local `.env` file and keep `FAL_KEY` only in a server-side environment or deployment secret store. The example keeps both `NEXORA_ENABLE_EXTERNAL_PROVIDERS=false` and `NEXORA_ALLOW_PAID_GENERATION=false`. Do not enable paid generation without review and approval by the responsible adult account owner.
 
-The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works; model-specific generation adapters and end-to-end provider tests are still required.
+The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, invalidly selected, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works. The server verifies the same readiness contract again before submission; fal queue lifecycle responses are validated and failed completed jobs remain visible as failures. CI uses mocked queue responses and never calls fal.
 
 ## Audio track API
 - `POST /projects/{project_id}/audio/voiceover` uploads a voiceover track.
@@ -179,10 +179,10 @@ python scripts/termux_release_acceptance.py
 
 ## Official production release gate (2026-12-10)
 
-The currently deployed Render service is a **preview**, not an official production release. The latest deployment and GitHub CI succeeded, and the hosted Supabase storage smoke test previously completed its temporary upload/download/cache/cleanup round trip. These checks do not establish production readiness.
+The currently deployed Render service is a **preview**, not an official production release. The previous preview deployment and storage smoke test are evidence only for those earlier code revisions; the provider-readiness branch is not deployed. A green branch CI run does not establish live provider readiness or production readiness.
 
 ### Verified in the current preview
-- GitHub CI for the latest provider integration commit completed successfully.
+- Provider integration readiness branch `feature/provider-integration-readiness-fix` passed CI run #231 (114 unit tests; 4 skipped; UI contract and owner migration checks passed). The branch is not deployed.
 - Render deployment `dep-dcd79hjm8hqs73e2ehrg` is `live`.
 - The service is on Render's Free plan and its configured branch is `feature/scene-image-upload`.
 - Supabase reports all four NEXORA tables with RLS enabled. They intentionally have no client policies because the app uses a server-only secret key; do not add public or broad authenticated policies without implementing per-user ownership and authorization.

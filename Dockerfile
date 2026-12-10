@@ -10,6 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ffmpeg fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk \
+       imagemagick sox \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

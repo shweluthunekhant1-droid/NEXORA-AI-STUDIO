@@ -42,7 +42,7 @@ def main():
         "dashboardOverview", "metricProjects", "metricScenes", "metricStorage",
         "metricProviders", "projectSearch", "createProjectPanel", "projectsPanel",
         "details", "scenes", "renderMessage", "separateExports",
-        "generationStatus", "providerStatusPanel",
+        "generationStatus", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -50,7 +50,7 @@ def main():
 
     required_routes = (
         "/health", "/providers", "/projects", "/scenes/",
-        "/image", "/video", "/audio/", "/render",
+        "/image", "/video", "/audio/", "/render", "/admin/storage-smoke",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:

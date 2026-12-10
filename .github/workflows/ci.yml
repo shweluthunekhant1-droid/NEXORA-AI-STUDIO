@@ -15,7 +15,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,3 +31,37 @@ jobs:
         run: python -m compileall -q app tests
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Verify deployed Supabase connectivity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/scene-image-upload'
+        env:
+          HEALTH_URL: https://nexora-ai-studio-preview-lfm4.onrender.com/health
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          from urllib.request import urlopen
+          from urllib.error import URLError, HTTPError
+
+          url = os.environ["HEALTH_URL"]
+          last_error = "health check did not return the expected cloud state"
+          for attempt in range(1, 61):
+              try:
+                  with urlopen(url, timeout=15) as response:
+                      payload = json.loads(response.read().decode("utf-8"))
+                  print(json.dumps(payload, indent=2))
+                  if (
+                      payload.get("status") == "ok"
+                      and payload.get("project_storage") == "supabase"
+                      and payload.get("cloud_database") == "connected"
+                      and payload.get("private_media_bucket") == "connected"
+                  ):
+                      print("PASS: deployed app can read Supabase database and private bucket.")
+                      raise SystemExit(0)
+                  last_error = f"cloud state not ready: {payload}"
+              except (URLError, HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+                  last_error = str(exc)
+              print(f"Attempt {attempt}/60: {last_error}")
+              time.sleep(5)
+          raise SystemExit(f"FAIL: {last_error}")
+          PY

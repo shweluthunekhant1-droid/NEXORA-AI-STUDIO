@@ -722,7 +722,7 @@ def update_scenes(project_id: str, request: SceneUpdate):
     for scene in request.scenes:
         item = scene.dict()
         old = old_scenes.get(scene.scene, {})
-        for field in ("image", "video", "subtitle_text", "narration_text"):
+        for field in ("image", "video", "video_source", "subtitle_text", "narration_text"):
             if item.get(field) is None and old.get(field) is not None:
                 item[field] = old[field]
         updated.append(item)
@@ -845,6 +845,7 @@ async def upload_scene_video(
 
     video_url = f"/projects/{safe_id}/video-assets/{filename}"
     scene["video"] = video_url
+    scene["video_source"] = "uploaded"
     save_project(path, project)
     return {
         "status": "uploaded",

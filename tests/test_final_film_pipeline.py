@@ -18,8 +18,8 @@ class FinalFilmPipelineTests(unittest.TestCase):
             assets_dir.mkdir(parents=True, exist_ok=True)
             project = {
                 "scenes": [
-                    {"scene": 1, "duration_seconds": 8, "video": f"/projects/{project_id}/video-assets/{'a' * 32}.mp4", "subtitle_text": "One"},
-                    {"scene": 2, "duration_seconds": 6, "video": f"/projects/{project_id}/video-assets/{'b' * 32}.mp4", "subtitle_text": "Two"},
+                    {"scene": 1, "duration_seconds": 8, "video": f"/projects/{project_id}/video-assets/{'a' * 32}.mp4", "subtitle_text": "One", "video_source": "wan2.2"},
+                    {"scene": 2, "duration_seconds": 6, "video": f"/projects/{project_id}/video-assets/{'b' * 32}.mp4", "subtitle_text": "Two", "video_source": "wan2.2"},
                 ]
             }
             (assets_dir / f"{'a' * 32}.mp4").write_bytes(b"video")
@@ -29,6 +29,7 @@ class FinalFilmPipelineTests(unittest.TestCase):
         self.assertTrue(result["can_render"])
         self.assertEqual(result["output_mode"], "ai_video_film")
         self.assertEqual(result["video_scene_count"], 2)
+        self.assertEqual(result["ai_video_scene_count"], 2)
         self.assertEqual(result["duration_seconds"], 14)
 
     def test_readiness_reports_still_image_slideshow_without_claiming_ai_video(self):

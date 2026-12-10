@@ -13,6 +13,24 @@ PROJECTS = DATA_DIR / "projects"
 ASSETS = DATA_DIR / "assets"
 EXPORTS = Path(os.environ.get("NEXORA_EXPORTS_DIR", str(DATA_DIR / "exports"))).expanduser()
 
+OUTPUT_FORMATS = {
+    "tiktok_reels": (720, 1280),
+    "youtube_shorts": (720, 1280),
+    "youtube_standard": (1280, 720),
+    "facebook_reels": (720, 1280),
+    "facebook_feed_square": (720, 720),
+    "facebook_feed_portrait": (864, 1080),
+}
+
+
+def output_dimensions(platform_format="youtube_standard"):
+    """Return a validated width/height pair for a creator-platform preset."""
+    try:
+        return OUTPUT_FORMATS[platform_format]
+    except (KeyError, TypeError):
+        raise ValueError("Unsupported platform format") from None
+
+
 PALETTES = [
     ("0x101B32", "0xD6B875"),
     ("0x171525", "0xA99BEF"),
@@ -74,7 +92,7 @@ def run_ffmpeg(command):
     return result
 
 
-def render_project(project_id, include_audio=True, style="cinematic", burn_subtitles=False):
+def render_project(project_id, include_audio=True, style="cinematic", burn_subtitles=False, platform_format="youtube_standard"):
     safe_id = str(uuid.UUID(project_id))
     source = PROJECTS / f"{safe_id}.json"
     if not source.is_file():
@@ -82,6 +100,7 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
 
     if style not in {"cinematic", "documentary", "clean", "trailer", "anime", "noir"}:
         raise ValueError("Unsupported video style")
+    width, height = output_dimensions(platform_format)
 
     project = json.loads(source.read_text(encoding="utf-8"))
     scenes = project.get("scenes", [])
@@ -150,16 +169,16 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
         fade_out_start = max(0, duration - fade_duration)
 
         style_filters = {
-            "cinematic": "zoompan=z='min(zoom+0.0005,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,eq=contrast=1.12:saturation=0.88:gamma=0.98,vignette=PI/5",
+            "cinematic": f"zoompan=z='min(zoom+0.0005,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps=24,eq=contrast=1.12:saturation=0.88:gamma=0.98,vignette=PI/5",
             "documentary": "eq=contrast=1.04:saturation=1.05",
             "clean": "eq=contrast=1.02:saturation=1.0",
-            "trailer": "zoompan=z='min(zoom+0.0007,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=24,eq=contrast=1.22:saturation=1.12,vignette=PI/4",
+            "trailer": f"zoompan=z='min(zoom+0.0007,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={width}x{height}:fps=24,eq=contrast=1.22:saturation=1.12,vignette=PI/4",
             "anime": "eq=contrast=1.12:saturation=1.35",
             "noir": "hue=s=0,eq=contrast=1.25:brightness=-0.02"
         }
         vf = (
-            "scale=1280:720:force_original_aspect_ratio=increase,"
-            "crop=1280:720,"
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},"
             f"{style_filters[style]},"
             f"drawbox=x=0:y=0:w=iw:h=10:color={accent}:t=fill,"
             f"drawbox=x=0:y=ih-10:w=iw:h=10:color={accent}:t=fill,"
@@ -191,7 +210,7 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
         else:
             input_args = [
                 "-f", "lavfi", "-i",
-                f"color=c={background}:s=1280x720:r=24:d={duration}"
+                f"color=c={background}:s={width}x{height}:r=24:d={duration}"
             ]
 
         command = [

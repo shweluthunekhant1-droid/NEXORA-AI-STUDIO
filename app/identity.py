@@ -142,3 +142,14 @@ def update_password(access_token, password):
         raise IdentityError("Recovery link is invalid or expired.")
     _auth_request("user", {"password": password}, access_token, method="PUT")
     return {"user_id": user_id}
+
+
+def complete_password_recovery(access_token, refresh_token, password):
+    user_id = validate_access_token(access_token)
+    if not user_id:
+        raise IdentityError("Recovery link is invalid or expired.")
+    refreshed = refresh_session(refresh_token)
+    if refreshed["user_id"] != user_id:
+        raise IdentityError("Recovery session does not match the account.")
+    update_password(refreshed["session"]["access_token"], password)
+    return refreshed

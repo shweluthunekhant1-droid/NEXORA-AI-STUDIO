@@ -754,7 +754,10 @@ async def start_open_source_film_pipeline(project_id: str, request: OpenSourceFi
         if not engines or engines[0].get("status") != "configured_not_tested":
             blockers.append(capability + " endpoint / required settings are not configured")
     settings = project.get("output_settings") or {}
-    voice_language = str(settings.get("voiceover_language") or project.get("language") or "en").lower().split("-", 1)[0]
+    voice_language_value = str(settings.get("voiceover_language") or "").strip().lower()
+    if voice_language_value in {"", "same", "und"}:
+        voice_language_value = str(project.get("language") or "en").strip().lower()
+    voice_language = voice_language_value.split("-", 1)[0]
     supported_voice_languages = {"en", "zh", "ja", "es", "fr", "hi", "it", "pt"}
     if voice_language not in supported_voice_languages:
         blockers.append("Kokoro does not list this voice language; supported-language narration is required")

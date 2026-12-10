@@ -156,7 +156,7 @@ async def get_comfy_image(prompt_id: str) -> tuple[str, bytes] | None:
         extension = "jpg"
     elif data.startswith(b"\x89PNG\r\n\x1a\n"):
         extension = "png"
-    elif len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+    elif len(data) >= 12 and data[:4] == "RIFF" and data[8:12] == "WEBP":
         extension = "webp"
     else:
         raise OpenSourceAdapterError("ComfyUI output is not a supported JPG, PNG, or WebP image.")

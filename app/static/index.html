@@ -679,6 +679,9 @@ async function openProject(id) {
  activeProjectId = p.id;
  activeProjectLanguage = p.language || 'und';
  $('projectIdea').textContent = p.idea;
+ const latestOpenScript = (p.ai_script_drafts || []).slice(-1)[0];
+ $('openScriptResult').textContent = latestOpenScript ? latestOpenScript.text : '';
+ $('openScriptStatus').textContent = latestOpenScript ? 'Saved script draft loaded from this project.' : 'Ollama endpoint မချိတ်ရသေးပါက အသုံးမပြုနိုင်ပါ။';
  $('scenes').innerHTML = p.scenes.map((s,i) =>
   `<div class="scene" data-scene="${s.scene}">
    <strong>Scene ${s.scene}</strong>

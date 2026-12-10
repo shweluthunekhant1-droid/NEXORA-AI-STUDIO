@@ -39,7 +39,7 @@ class AudioNormalizationAPITests(unittest.TestCase):
                         audio.setnchannels(1)
                         audio.setsampwidth(2)
                         audio.setframerate(8000)
-                        audio.writeframes(b"\\x00\\x10" * 800)
+                        audio.writeframes(b"\x00\x10" * 800)
                     original = source.read_bytes()
                     uploaded = client.post(
                         f"/projects/{project_id}/audio/voiceover",

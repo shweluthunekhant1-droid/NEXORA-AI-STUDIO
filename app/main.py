@@ -1379,4 +1379,43 @@ async def get_provider_generation(project_id: str, capability: Literal["image", 
     }
 
 
+@app.get("/projects/{project_id}/generation-jobs")
+def list_provider_generation_jobs(project_id: str):
+    """Return resumable provider-job metadata without queue URLs or credentials."""
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Provider job access requires server authentication.")
+    project = read_project(project_path(project_id))
+    jobs = []
+    for item in project.get("provider_jobs", []):
+        if not isinstance(item, dict):
+            continue
+        capability = item.get("capability")
+        request_id = item.get("request_id")
+        if capability not in {"image", "video", "voice", "music"}:
+            continue
+        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,100}", request_id):
+            continue
+        media = item.get("media")
+        safe_media = None
+        if isinstance(media, dict) and isinstance(media.get("url"), str):
+            safe_media = {
+                "capability": capability,
+                "url": media["url"],
+                "size_bytes": media.get("size_bytes"),
+                "media_type": media.get("media_type"),
+            }
+        jobs.append({
+            "capability": capability,
+            "request_id": request_id,
+            "model": str(item.get("model") or ""),
+            "status": str(item.get("status") or "UNKNOWN"),
+            "queue_position": item.get("queue_position"),
+            "scene_number": item.get("scene_number"),
+            "media": safe_media,
+            "media_save_error": str(item.get("media_save_error") or "")[:300] or None,
+            "error": str(item.get("error") or "")[:500] or None,
+        })
+    return {"project_id": project_id, "jobs": jobs[-20:]}
+
+
 app.include_router(dashboard_router)

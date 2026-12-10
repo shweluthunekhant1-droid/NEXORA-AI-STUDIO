@@ -41,3 +41,13 @@ The Round 4 panel is inserted into the Studio page. The previous paid-provider p
 - Kokoro's published language set does not list Burmese. Do not select it for Burmese narration unless a separately validated compatible voice engine is added.
 - No models are downloaded by this app. No public inference service is presumed free. No paid provider fallback is enabled.
 - This PR adds the integration path and tests. It does not configure a GPU worker or prove live inference; final acceptance requires running the CI suite and a real end-to-end generation test against operator-owned endpoints.
+
+
+## Round 5 — Generation Engine hardening
+
+- Wan worker preflight checks the private ComfyUI endpoint, system statistics, queue response, and server-side workflow structure without submitting a generation job.
+- A GPU device must be visible before the preflight reports preflight_passed. A reachable CPU-only worker is reported as worker_connected_no_gpu.
+- The preflight explicitly reports model_weights_verified=false and video_generation_verified=false; only a real generated and saved clip can verify those stages.
+- Video jobs persist the original prompt, attempt count, poll count, and timestamps. Failed jobs can be retried up to three total submissions.
+- Retry creates a new provider-side ComfyUI job while retaining the project job ID, so the Studio can continue polling the same job record.
+- This round does not install model weights or provision GPU compute. A private, compatible GPU worker remains required for actual Wan generation.

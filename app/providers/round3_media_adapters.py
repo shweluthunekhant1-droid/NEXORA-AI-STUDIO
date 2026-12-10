@@ -247,3 +247,43 @@ async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
     if len(data) >= 8 and data[4:8] == b"ftyp":
         return "m4a", data
     raise OpenSourceAdapterError("ACE-Step output is not a supported audio format.")
+
+
+async def check_wan_worker() -> dict:
+    """Probe ComfyUI reachability and GPU presence without queueing a generation."""
+    base = _base_url("NEXORA_WAN_BASE_URL")
+    _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            stats_response = await client.get(f"{base}/system_stats")
+            stats_response.raise_for_status()
+            queue_response = await client.get(f"{base}/queue")
+            queue_response.raise_for_status()
+            stats, queue = stats_response.json(), queue_response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("Wan worker preflight failed. Check the private ComfyUI endpoint.") from exc
+    if not isinstance(stats, dict) or not isinstance(queue, dict):
+        raise OpenSourceAdapterError("Wan worker returned an invalid preflight response.")
+    devices = stats.get("devices")
+    running, pending = queue.get("queue_running", []), queue.get("queue_pending", [])
+    if not isinstance(devices, list) or not isinstance(running, list) or not isinstance(pending, list):
+        raise OpenSourceAdapterError("Wan worker returned an incomplete system or queue status.")
+    gpu_devices, total_vram = [], 0
+    for device in devices:
+        if not isinstance(device, dict):
+            continue
+        try:
+            vram = max(0, int(device.get("vram_total", 0) or 0))
+        except (TypeError, ValueError):
+            vram = 0
+        if vram > 0 or str(device.get("type", "")).lower() in {"cuda", "rocm", "mps"}:
+            gpu_devices.append(device)
+            total_vram += vram
+    return {
+        "status": "preflight_passed" if gpu_devices else "worker_connected_no_gpu",
+        "worker_connected": True, "workflow_valid": True,
+        "gpu_detected": bool(gpu_devices), "gpu_count": len(gpu_devices),
+        "vram_total_bytes": total_vram,
+        "queue_running": len(running), "queue_pending": len(pending),
+        "model_weights_verified": False, "video_generation_verified": False,
+    }

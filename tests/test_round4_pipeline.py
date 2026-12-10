@@ -24,6 +24,8 @@ class Round4PipelineTests(unittest.TestCase):
         routes = {(route.path, tuple(sorted(route.methods or []))) for route in router.routes}
         self.assertIn(("/projects/{project_id}/ai/video", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video/{request_id}", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video/{request_id}/retry", ("POST",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video-worker/readiness", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/ai/voice", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music/{request_id}", ("GET",)), routes)

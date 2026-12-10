@@ -37,12 +37,28 @@
     field(panel, "Scene for AI video", scene);
     const videoPrompt = el("textarea", {id:"round4VideoPrompt", maxlength:"3000", placeholder:"Describe the scene motion and camera movement..."});
     field(panel, "Video prompt", videoPrompt);
+    const workerCheck = el("button", {type:"button", className:"secondary"}, "Test Wan Worker");
     const videoButton = el("button", {type:"button"}, "Generate AI Video");
     const videoPoll = el("button", {type:"button", className:"secondary"}, "Check Video Job");
+    const videoRetry = el("button", {type:"button", className:"secondary"}, "Retry Failed Video");
     videoPoll.disabled = true;
-    panel.append(videoButton, videoPoll);
+    videoRetry.disabled = true;
+    panel.append(workerCheck, videoButton, videoPoll, videoRetry);
     const videoStatus = el("div", {className:"muted", role:"status"}, "No video job started.");
     panel.appendChild(videoStatus);
+    workerCheck.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id) return status(videoStatus, "Open a project before checking the Wan worker.");
+      status(videoStatus, "Checking private Wan worker, GPU and workflow configuration...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video-worker/readiness");
+        if (result.status === "preflight_passed") {
+          status(videoStatus, "Worker reachable · GPU detected (" + result.gpu_count + ") · queue " + result.queue_running + " running / " + result.queue_pending + " pending. Model weights and live generation are not yet verified.");
+        } else {
+          status(videoStatus, "Worker reachable, but no GPU was detected. Video generation is not ready on this worker.");
+        }
+      } catch (error) { status(videoStatus, "Worker preflight failed: " + error.message); }
+    });
     videoButton.addEventListener("click", async () => {
       const id = getProjectId(), sceneNumber = Number(scene.value), prompt = videoPrompt.value.trim();
       if (!id || !sceneNumber || prompt.length < 3) return status(videoStatus, "Project, scene and video prompt are required.");
@@ -54,6 +70,7 @@
         });
         state.videoJob = result.request_id;
         videoPoll.disabled = false;
+        videoRetry.disabled = true;
         status(videoStatus, "Video job queued: " + result.request_id);
       } catch (error) { status(videoStatus, "Video request failed: " + error.message); }
     });
@@ -67,8 +84,22 @@
           status(videoStatus, "AI video saved and attached to Scene " + result.scene + ".");
           videoPoll.disabled = true;
           if (typeof loadProjects === "function") await loadProjects();
+        } else if (result.status === "failed") {
+          videoRetry.disabled = false;
+          status(videoStatus, "Video job failed. You can retry this saved prompt.");
         } else status(videoStatus, "Video worker status: " + result.status + ". Check again shortly.");
       } catch (error) { status(videoStatus, "Video status failed: " + error.message); }
+    });
+    videoRetry.addEventListener("click", async () => {
+      const id = getProjectId();
+      if (!id || !state.videoJob) return;
+      status(videoStatus, "Submitting a retry to the private Wan worker...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video/" + encodeURIComponent(state.videoJob) + "/retry", {method:"POST"});
+        videoRetry.disabled = true;
+        videoPoll.disabled = false;
+        status(videoStatus, "Retry queued · attempt " + result.attempt + "/" + result.max_attempts + ".");
+      } catch (error) { status(videoStatus, "Video retry failed: " + error.message); }
     });
 
     panel.appendChild(el("hr"));

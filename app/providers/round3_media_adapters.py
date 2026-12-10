@@ -293,6 +293,8 @@ async def check_wan_worker() -> dict:
         if isinstance(node, dict) and str(node.get("class_type", "")) not in object_info
     })
     missing_models = []
+    unverified_models = []
+    model_checks = 0
     model_input_names = {"ckpt_name", "unet_name", "vae_name", "clip_name", "model_name", "text_encoder", "lora_name"}
     for node_id, node in workflow.items():
         if not isinstance(node, dict):
@@ -311,6 +313,7 @@ async def check_wan_worker() -> dict:
             selected = configured_inputs.get(input_name)
             if not isinstance(selected, str) or not selected:
                 continue
+            model_checks += 1
             choices = None
             for group_name in ("required", "optional"):
                 group = input_groups.get(group_name) or {}
@@ -318,13 +321,18 @@ async def check_wan_worker() -> dict:
                 if isinstance(spec, list) and spec and isinstance(spec[0], list):
                     choices = spec[0]
                     break
-            if isinstance(choices, list) and choices and selected not in choices:
-                missing_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
+            if isinstance(choices, list) and choices:
+                if selected not in choices:
+                    missing_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
+            else:
+                unverified_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
 
+    if model_checks == 0:
+        unverified_models.append({"reason": "workflow_has_no_recognized_model_loader"})
     missing_models.sort(key=lambda item: (item["node_id"], item["input"]))
     gpu_detected = bool(gpu_devices)
     workflow_nodes_verified = not missing_nodes
-    model_selections_verified = not missing_models
+    model_selections_verified = not missing_models and not unverified_models
     ready = gpu_detected and workflow_nodes_verified and model_selections_verified
     if ready:
         status = "preflight_passed"
@@ -332,8 +340,10 @@ async def check_wan_worker() -> dict:
         status = "worker_connected_no_gpu"
     elif missing_nodes:
         status = "worker_connected_missing_nodes"
-    else:
+    elif missing_models:
         status = "worker_connected_missing_models"
+    else:
+        status = "worker_connected_models_unverified"
     return {
         "status": status,
         "worker_connected": True,
@@ -347,6 +357,8 @@ async def check_wan_worker() -> dict:
         "missing_nodes": missing_nodes,
         "model_selections_verified": model_selections_verified,
         "missing_models": missing_models,
+        "unverified_models": unverified_models,
+        "model_checks": model_checks,
         "model_weights_verified": False,
         "video_generation_verified": False,
         "generation_test_required": True,

@@ -1096,14 +1096,15 @@ def get_project_workflow(project_id: str):
 
 
 @app.get("/projects/{project_id}/render/readiness")
-def get_render_readiness(project_id: str):
+def get_render_readiness(project_id: str, include_audio: bool | None = None):
     try:
         project = read_project(project_path(project_id))
         saved = project.get("output_settings") or {}
+        use_audio = bool(saved.get("include_audio", True)) if include_audio is None else include_audio
         readiness = build_render_readiness(
             project_id,
             project,
-            include_audio=bool(saved.get("include_audio", True)),
+            include_audio=use_audio,
         )
         return readiness
     except HTTPException:

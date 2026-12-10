@@ -27,6 +27,9 @@ from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
 )
+from app.providers.round3_media_adapters import (
+    submit_wan_video, get_wan_video, generate_kokoro_voice, submit_ace_music, get_ace_music_audio,
+)
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity

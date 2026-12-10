@@ -184,3 +184,62 @@ async def get_ace_music_status(task_id: str) -> dict:
     if status in (2, "2", "failed", "error"):
         return {"status": "failed"}
     return {"status": "processing"}
+
+
+async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
+    """Retrieve the completed ACE-Step audio using only its fixed local API route."""
+    from urllib.parse import parse_qs, urlparse
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(task_id)):
+        raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
+    base = _base_url("NEXORA_MUSIC_BASE_URL")
+    try:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
+            response.raise_for_status()
+            payload = response.json()
+            records = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(records, list) or not records or not isinstance(records[0], dict):
+                return None
+            record = records[0]
+            if record.get("status") in (0, "0"):
+                return None
+            if record.get("status") in (2, "2"):
+                raise OpenSourceAdapterError("ACE-Step music generation failed.")
+            raw_result = record.get("result")
+            try:
+                result_items = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
+            except ValueError as exc:
+                raise OpenSourceAdapterError("ACE-Step returned invalid result metadata.") from exc
+            if not isinstance(result_items, list) or not result_items or not isinstance(result_items[0], dict):
+                return None
+            file_url = str(result_items[0].get("file") or "")
+            parsed = urlparse(file_url)
+            query = parse_qs(parsed.query, strict_parsing=True)
+            audio_paths = query.get("path", [])
+            if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
+                raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
+            audio_path = audio_paths[0]
+            if (not audio_path.startswith("/") or "\\\\" in audio_path
+                    or any(part in {".", ".."} for part in audio_path.split("/"))):
+                raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
+            audio_response = await client.get(f"{base}/v1/audio", params={"path": audio_path})
+            audio_response.raise_for_status()
+            data = audio_response.content
+    except OpenSourceAdapterError:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise OpenSourceAdapterError("Could not retrieve the completed ACE-Step audio.") from exc
+    if not data or len(data) > 25 * 1024 * 1024:
+        raise OpenSourceAdapterError("Generated music is empty or exceeds the 25 MB limit.")
+    if data.startswith(b"ID3") or (len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+        return "mp3", data
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "wav", data
+    if data.startswith(b"OggS"):
+        return "ogg", data
+    if data.startswith(b"fLaC"):
+        return "flac", data
+    if len(data) >= 8 and data[4:8] == b"ftyp":
+        return "m4a", data
+    raise OpenSourceAdapterError("ACE-Step output is not a supported audio format.")

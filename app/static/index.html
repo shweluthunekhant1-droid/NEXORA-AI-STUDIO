@@ -187,10 +187,12 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
    <div id="voiceoverStatus" class="muted">No voiceover uploaded.</div>
    <audio id="voiceoverPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="voiceoverDownload" hidden download style="color:#d7b66b">Download voiceover separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('voiceover')">Download normalized WAV</button>
    <label>Background music</label>
    <input id="musicFile" type="file" accept="audio/*" onchange="uploadAudioTrack('music')">
    <div id="musicStatus" class="muted">No background music uploaded.</div>
    <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="musicDownload" hidden download style="color:#d7b66b">Download music separately</a>
+   <button type="button" class="secondary" onclick="downloadNormalizedAudio('music')">Download normalized WAV</button>
   </div>
   <div class="agent" id="outputSettingsPanel" style="margin:14px 0">
    <strong>၅။ Video Export ပြုလုပ်ရန်</strong>
@@ -638,13 +640,49 @@ async function openProject(id) {
    <video id="video_preview_${i}" ${s.video ? `src="${escapeHtml(s.video)}"` : 'hidden'} controls playsinline preload="metadata" style="display:${s.video ? 'block' : 'none'};width:100%;max-height:260px;margin-top:12px;border-radius:10px;background:#111;"></video>
    </div>`
  ).join('');
+ const sceneSelect = $('generationScene');
+ sceneSelect.replaceChildren(new Option('Do not attach to a scene', ''));
+ for (const scene of (p.scenes || [])) {
+  const option = new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene));
+  sceneSelect.appendChild(option);
+ }
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
  await loadScriptDraft();
  await loadAudioTracks();
  await loadOutputSettings();
+ await loadProviderJobs();
  updateSubtitleDownloadLink();
  $('details').scrollIntoView({behavior:'smooth'});
+}
+
+
+
+async function loadProviderJobs() {
+ if (!activeProjectId) return;
+ activeGenerationJob = null;
+ $('generationPollButton').disabled = true;
+ $('generatedMedia').replaceChildren();
+ try {
+  const response = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation-jobs');
+  const jobs = Array.isArray(response.jobs) ? response.jobs : [];
+  if (!jobs.length) {
+   $('generationStatus').textContent = 'No previous provider jobs for this project.';
+   return;
+  }
+  const latest = jobs[jobs.length - 1];
+  activeGenerationJob = {capability:latest.capability, requestId:latest.request_id};
+  $('generationCapability').value = latest.capability;
+  updateGenerationFields();
+  $('generationStatus').textContent = 'Restored previous ' + latest.capability +
+   ' job · ' + latest.status + ' · ' + latest.request_id;
+  $('generationPollButton').disabled = latest.status === 'COMPLETED';
+  if (latest.status === 'COMPLETED') {
+   await checkProviderGeneration();
+  }
+ } catch (e) {
+  $('generationStatus').textContent = 'Previous generation jobs unavailable: ' + e.message;
+ }
 }
 
 

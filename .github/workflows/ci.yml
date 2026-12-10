@@ -47,16 +47,17 @@ jobs:
         run: python -m compileall -q app tests scripts
       - name: Check Studio UI contract and JavaScript syntax
         run: python scripts/check_studio_ui.py
-      - name: Install FFmpeg rendering test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Test owner migration on ephemeral PostgreSQL
         env:
           DATABASE_URL: postgresql://nexora:nexora_test_password@127.0.0.1:5432/nexora_test
         run: python scripts/test_owner_migration.py
+      - name: Build and verify production runtime image and media toolchain
+        run: |
+          docker build --pull=false -t nexora-ai-studio:ci .
+          docker run --rm --network host -v "$PWD:/workspace:ro" -w /workspace --entrypoint sh nexora-ai-studio:ci -c \
+            'python scripts/check_media_toolchain.py && python -m unittest discover -s tests -p "test_media_tools.py" -v'
       - name: Verify deployed preview health
         if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/provider-integration-readiness-fix') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feature/provider-integration-readiness-fix')
         env:

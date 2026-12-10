@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import uuid
 import time
 import mimetypes
@@ -23,6 +24,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status, fal_queue
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
+from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -633,6 +635,11 @@ async def upload_scene_image(
             detail="Only valid JPG, PNG and WebP images are supported"
         )
 
+    try:
+        data = optimize_image_bytes(data, extension, max_dimension=2048)
+    except MediaToolError as exc:
+        raise HTTPException(status_code=422, detail=f"Image processing failed: {exc}") from None
+
     safe_id = str(uuid.UUID(project_id))
     filename = f"{uuid.uuid4().hex}.{extension}"
     folder = ASSETS / safe_id
@@ -766,6 +773,42 @@ async def upload_project_audio(
         "size_bytes": len(data),
         "media_type": AUDIO_TYPES[extension]
     }
+
+
+@app.post("/projects/{project_id}/audio/{track_type}/normalize")
+def normalize_project_audio(project_id: str, track_type: str):
+    if track_type not in {"voiceover", "music"}:
+        raise HTTPException(status_code=400, detail="Track type must be voiceover or music")
+
+    path = project_path(project_id)
+    project = read_project(path)
+    audio_url = (project.get("audio") or {}).get(track_type)
+    if not isinstance(audio_url, str):
+        raise HTTPException(status_code=404, detail="Audio track not found")
+    filename = audio_url.rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[a-f0-9]{32}\.(mp3|wav|ogg|flac|m4a|aac)", filename):
+        raise HTTPException(status_code=400, detail="Invalid audio asset reference")
+
+    source = ASSETS / str(uuid.UUID(project_id)) / filename
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    with tempfile.TemporaryDirectory(prefix="nexora-audio-") as temporary:
+        destination = Path(temporary) / "normalized.wav"
+        try:
+            normalize_audio(source, destination)
+        except MediaToolError as exc:
+            raise HTTPException(status_code=422, detail=f"Audio normalization failed: {exc}") from None
+        normalized = destination.read_bytes()
+    if not normalized or len(normalized) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=413, detail="Normalized WAV is empty or exceeds the 25 MB limit")
+    return Response(
+        content=normalized,
+        media_type="audio/wav",
+        headers={
+            "Content-Disposition": f'attachment; filename="NEXORA-{track_type}-normalized.wav"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/projects/{project_id}/audio-assets/{filename}")
@@ -1334,6 +1377,45 @@ async def get_provider_generation(project_id: str, capability: Literal["image", 
         "external_media_url": job.get("external_media_url"),
         "error": job.get("error"),
     }
+
+
+@app.get("/projects/{project_id}/generation-jobs")
+def list_provider_generation_jobs(project_id: str):
+    """Return resumable provider-job metadata without queue URLs or credentials."""
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Provider job access requires server authentication.")
+    project = read_project(project_path(project_id))
+    jobs = []
+    for item in project.get("provider_jobs", []):
+        if not isinstance(item, dict):
+            continue
+        capability = item.get("capability")
+        request_id = item.get("request_id")
+        if capability not in {"image", "video", "voice", "music"}:
+            continue
+        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,100}", request_id):
+            continue
+        media = item.get("media")
+        safe_media = None
+        if isinstance(media, dict) and isinstance(media.get("url"), str):
+            safe_media = {
+                "capability": capability,
+                "url": media["url"],
+                "size_bytes": media.get("size_bytes"),
+                "media_type": media.get("media_type"),
+            }
+        jobs.append({
+            "capability": capability,
+            "request_id": request_id,
+            "model": str(item.get("model") or ""),
+            "status": str(item.get("status") or "UNKNOWN"),
+            "queue_position": item.get("queue_position"),
+            "scene_number": item.get("scene_number"),
+            "media": safe_media,
+            "media_save_error": str(item.get("media_save_error") or "")[:300] or None,
+            "error": str(item.get("error") or "")[:500] or None,
+        })
+    return {"project_id": project_id, "jobs": jobs[-20:]}
 
 
 app.include_router(dashboard_router)

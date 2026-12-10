@@ -45,6 +45,8 @@ def main():
         "details", "scenes", "renderMessage", "separateExports",
         "generationStatus", "generationCapability", "generationScene", "generationPaidConfirm",
         "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
+        "studioViewOverview", "studioViewNewProject", "studioViewMyProjects",
+        "studioViewSceneEditor", "studioViewAiStatus",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -69,6 +71,11 @@ def main():
     if missing_generation:
         raise SystemExit("FAIL: provider generation recovery UI is incomplete: " +
                          ", ".join(missing_generation))
+
+    required_navigation = ("setupStudioWorkspaceViews", "showStudioView", "aria-current", "studioAiNotice")
+    missing_navigation = [marker for marker in required_navigation if marker not in source]
+    if missing_navigation:
+        raise SystemExit("FAIL: section-based Studio navigation is incomplete: " + ", ".join(missing_navigation))
 
     if "Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်" in source:
         raise SystemExit("FAIL: UI still overstates storage health as a completed round-trip test.")

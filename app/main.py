@@ -19,7 +19,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
-from app import persistence
+from app import persistence, storage
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
@@ -198,6 +198,10 @@ def read_project(path: Path):
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found")
         _write_project_cache(path, project)
+        try:
+            storage.materialize_project_assets(project, ASSETS)
+        except storage.StorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
         return project
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Project not found")
@@ -381,6 +385,10 @@ async def upload_scene_image(
     folder.mkdir(parents=True, exist_ok=True)
 
     enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, f"image/{'jpeg' if extension == 'jpg' else extension}")
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     destination = folder / filename
     destination.write_bytes(data)
 
@@ -429,6 +437,10 @@ async def upload_scene_video(
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
     enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, VIDEO_TYPES[extension])
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     (folder / filename).write_bytes(data)
 
     video_url = f"/projects/{safe_id}/video-assets/{filename}"
@@ -482,6 +494,10 @@ async def upload_project_audio(
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
     enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, AUDIO_TYPES[extension])
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     (folder / filename).write_bytes(data)
 
     audio_url = f"/projects/{safe_id}/audio-assets/{filename}"

@@ -19,6 +19,8 @@ class ProviderGenerationReadinessTests(unittest.TestCase):
             patch.dict("os.environ", env, clear=True),
             patch.object(main, "auth_required", return_value=True),
             patch.object(main.fal_queue, "paid_generation_enabled", return_value=True),
+            patch.object(main, "_allow_request", return_value=True),
+            patch.object(main, "read_project", return_value={"scenes": []}),
             TestClient(app) as client,
         ):
             response = client.post(

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 
@@ -186,9 +186,22 @@ async def get_ace_music_status(task_id: str) -> dict:
     return {"status": "processing"}
 
 
+def _ace_audio_path(file_url: str) -> str:
+    """Accept only the ACE-Step relative audio route; never follow a result URL host."""
+    parsed = urlparse(str(file_url))
+    query = parse_qs(parsed.query, strict_parsing=True)
+    audio_paths = query.get("path", [])
+    if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
+        raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
+    audio_path = audio_paths[0]
+    if (not audio_path.startswith("/") or "\\\\" in audio_path
+            or any(part in {".", ".."} for part in audio_path.split("/"))):
+        raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
+    return audio_path
+
+
 async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
     """Retrieve the completed ACE-Step audio using only its fixed local API route."""
-    from urllib.parse import parse_qs, urlparse
 
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(task_id)):
         raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
@@ -213,16 +226,7 @@ async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
                 raise OpenSourceAdapterError("ACE-Step returned invalid result metadata.") from exc
             if not isinstance(result_items, list) or not result_items or not isinstance(result_items[0], dict):
                 return None
-            file_url = str(result_items[0].get("file") or "")
-            parsed = urlparse(file_url)
-            query = parse_qs(parsed.query, strict_parsing=True)
-            audio_paths = query.get("path", [])
-            if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
-                raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
-            audio_path = audio_paths[0]
-            if (not audio_path.startswith("/") or "\\\\" in audio_path
-                    or any(part in {".", ".."} for part in audio_path.split("/"))):
-                raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
+            audio_path = _ace_audio_path(result_items[0].get("file") or "")
             audio_response = await client.get(f"{base}/v1/audio", params={"path": audio_path})
             audio_response.raise_for_status()
             data = audio_response.content

@@ -282,6 +282,28 @@ class RecoveryRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
 
 
+class RecoveryCompletionRequest(BaseModel):
+    access_token: str = Field(min_length=20, max_length=8192)
+    refresh_token: str = Field(min_length=20, max_length=8192)
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.post("/auth/password")
+def auth_complete_recovery(request: RecoveryCompletionRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Account recovery is not enabled.")
+    try:
+        result = identity.update_password(request.access_token, request.password)
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    _set_identity_cookies(response, {
+        "access_token": request.access_token,
+        "refresh_token": request.refresh_token,
+        "expires_in": 3600,
+    })
+    return {"status": "password_updated", "user_id": result["user_id"]}
+
+
 @app.post("/auth/recover")
 def auth_recover(request: RecoveryRequest):
     if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
@@ -906,9 +928,17 @@ def get_render(project_id: str, variant: str = "with-audio"):
 
 
 
+def _require_admin_account():
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() == "supabase":
+        allowed = {item.strip() for item in os.environ.get("NEXORA_ADMIN_USER_IDS", "").split(",") if item.strip()}
+        if not identity.current_user_id() or identity.current_user_id() not in allowed:
+            raise HTTPException(status_code=403, detail="Administrator access required.")
+
+
 @app.post("/admin/storage-smoke")
 def admin_storage_smoke():
     """Run a tiny authenticated cloud project/media round-trip and clean it up."""
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud smoke checks require server authentication.")
     if not persistence.supabase_enabled():
@@ -988,6 +1018,7 @@ class CloudBackupRequest(BaseModel):
 
 @app.post("/admin/cloud-backup")
 def download_cloud_backup(request: CloudBackupRequest):
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud backup requires server authentication.")
     if not persistence.supabase_enabled():
@@ -1009,6 +1040,7 @@ async def upload_cloud_restore(
     passphrase: str = Form(..., min_length=12, max_length=256),
     file: UploadFile = File(...),
 ):
+    _require_admin_account()
     if not auth_required():
         raise HTTPException(status_code=403, detail="Cloud restore requires server authentication.")
     if not persistence.supabase_enabled():

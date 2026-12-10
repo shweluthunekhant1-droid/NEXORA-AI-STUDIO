@@ -19,6 +19,22 @@ Android/Termux-first multi-agent media production workspace.
 - Selectable visual treatments: cinematic, documentary, clean, trailer, anime-colour treatment, and noir.
 - Per-scene independent subtitle text and voiceover script fields, with user-selected language tags.
 
+## Container deployment (persistent storage required)
+
+A Dockerfile is included for a Linux host that supports Docker and a persistent writable volume. The container installs FFmpeg and multilingual fonts, listens on the platform-provided `PORT`, and runs as a non-root user.
+
+- Mount a persistent volume at `/data` (or set `NEXORA_DATA_DIR` to another persistent path).
+- Project JSON files are stored under `$NEXORA_DATA_DIR/projects`; uploaded images, video clips, and audio under `$NEXORA_DATA_DIR/assets`; rendered exports under `$NEXORA_EXPORTS_DIR` (defaults to `$NEXORA_DATA_DIR/exports`).
+- Back up the entire persistent data directory regularly. Container rebuilds must not be treated as backups.
+- Do not expose this API publicly as a production service until authentication, rate limiting, upload quotas, and a privacy/security review are completed.
+- Free web-hosting plans commonly use ephemeral filesystems or have resource/upload limits. If the host cannot attach persistent storage, treat it as a temporary preview only: uploaded media and projects may be lost on restart or redeploy. Do not upload important or private videos to such a preview.
+
+Example local container run (requires Docker):
+```bash
+docker build -t nexora-ai-studio .
+docker run --rm -p 8000:8000 -v nexora-data:/data nexora-ai-studio
+```
+
 ## Run locally
 ```bash
 python -m pip install -r requirements.txt

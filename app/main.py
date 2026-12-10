@@ -139,7 +139,7 @@ async def enforce_api_auth(request: Request, call_next):
     auth_mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
     public_auth_paths = {
         "/auth/session", "/auth/signup", "/auth/login",
-        "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/config"
+        "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/password", "/auth/config"
     }
     if request.url.path in public_auth_paths or not auth_required() and auth_mode != "supabase":
         return await call_next(request)

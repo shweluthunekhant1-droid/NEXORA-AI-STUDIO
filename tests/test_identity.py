@@ -78,6 +78,18 @@ class IdentityAdapterTests(unittest.TestCase):
         self.assertIn("/auth/v1/user", request.full_url)
         self.assertEqual(request.get_header("Authorization"), "Bearer recovery-access-token")
 
+    @patch("app.identity.refresh_session")
+    @patch("app.identity.validate_access_token", return_value="user-123")
+    @patch("app.identity.update_password")
+    def test_password_recovery_requires_matching_rotated_session(self, update, validate, refresh):
+        refresh.return_value = {
+            "user_id": "user-123",
+            "session": {"access_token": "new-access", "refresh_token": "new-refresh", "expires_in": 3600}
+        }
+        result = identity.complete_password_recovery("old-access", "old-refresh", "new-password-long")
+        self.assertEqual(result["user_id"], "user-123")
+        update.assert_called_once_with("new-access", "new-password-long")
+
     def test_request_context_is_scoped(self):
         token = identity.set_current_user("user-123")
         try:

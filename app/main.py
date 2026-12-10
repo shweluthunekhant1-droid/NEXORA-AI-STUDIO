@@ -137,7 +137,7 @@ def home():
         "studio": "NEXORA AI STUDIO",
         "version": "0.2.0",
         "message": "Studio Core is running",
-        "docs": "/docs"
+        "docs": "/docs" if not auth_required() else None
     }
 
 

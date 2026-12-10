@@ -1,0 +1,66 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+from app import persistence
+
+
+class FakeResponse:
+    def __init__(self, body=b""):
+        self.body = body
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+    def read(self):
+        return self.body
+
+
+class SupabasePersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {
+            "NEXORA_STORAGE_BACKEND": "supabase",
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_SECRET_KEY": "server-only-test-secret",
+        })
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    @patch("app.persistence.urlopen")
+    def test_upsert_uses_server_secret_and_conflict_resolution(self, mocked):
+        mocked.return_value = FakeResponse()
+        persistence.save_project({"id": "project-1", "title": "Test", "idea": "Idea"})
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.method, "POST")
+        self.assertIn("on_conflict=id", request.full_url)
+        self.assertEqual(request.get_header("Authorization"), "Bearer server-only-test-secret")
+        self.assertEqual(json.loads(request.data.decode())["project_data"]["title"], "Test")
+
+    @patch("app.persistence.urlopen")
+    def test_get_project_returns_json_project(self, mocked):
+        mocked.return_value = FakeResponse(json.dumps([
+            {"project_data": {"id": "project-1", "title": "Cloud"}}
+        ]).encode())
+        self.assertEqual(persistence.get_project("project-1")["title"], "Cloud")
+
+    @patch("app.persistence.urlopen")
+    def test_missing_project_returns_none(self, mocked):
+        mocked.return_value = FakeResponse(b"[]")
+        self.assertIsNone(persistence.get_project("missing"))
+
+    def test_missing_secret_fails_closed(self):
+        with patch.dict(os.environ, {"SUPABASE_SECRET_KEY": ""}):
+            with self.assertRaises(persistence.PersistenceError):
+                persistence.get_project("project-1")
+
+    def test_invalid_backend_is_rejected(self):
+        with patch.dict(os.environ, {"NEXORA_STORAGE_BACKEND": "other"}):
+            with self.assertRaises(persistence.PersistenceError):
+                persistence.backend_name()
+
+
+if __name__ == "__main__":
+    unittest.main()

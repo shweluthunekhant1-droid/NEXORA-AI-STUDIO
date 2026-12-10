@@ -769,4 +769,80 @@ def get_render(project_id: str, variant: str = "with-audio"):
     )
 
 
+
+
+@app.post("/admin/storage-smoke")
+def admin_storage_smoke():
+    """Run a tiny authenticated cloud project/media round-trip and clean it up."""
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Cloud smoke checks require server authentication.")
+    if not persistence.supabase_enabled():
+        raise HTTPException(status_code=409, detail="Supabase storage backend is not enabled.")
+
+    project_id = str(uuid.uuid4())
+    filename = f"{uuid.uuid4().hex}.png"
+    # A tiny valid 1x1 PNG; it is test data, not user content.
+    sample = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
+    )
+    project = {
+        "id": project_id,
+        "title": "NEXORA temporary cloud smoke test",
+        "idea": "Automatically deleted after verification",
+        "language": "en",
+        "status": "smoke_test",
+        "scenes": [{"scene": 1, "purpose": "Storage check", "visual": "Temporary test asset",
+                    "duration_seconds": 1,
+                    "image": f"/projects/{project_id}/assets/{filename}"}],
+        "audio": {},
+    }
+    cache_file = ASSETS / project_id / filename
+    checks = {"project_write_read": False, "media_upload_download": False,
+              "asset_materialize": False, "cleanup": False}
+    errors = []
+    try:
+        persistence.save_project(project)
+        saved = persistence.get_project(project_id)
+        checks["project_write_read"] = bool(saved and saved.get("id") == project_id)
+        if not checks["project_write_read"]:
+            raise RuntimeError("Cloud project write/read verification failed.")
+
+        storage.upload_object(project_id, filename, sample, "image/png")
+        downloaded = storage.download_object(project_id, filename)
+        checks["media_upload_download"] = secrets.compare_digest(downloaded, sample)
+        if not checks["media_upload_download"]:
+            raise RuntimeError("Cloud media upload/download checksum mismatch.")
+
+        storage.materialize_project_assets(project, ASSETS)
+        checks["asset_materialize"] = cache_file.is_file() and secrets.compare_digest(cache_file.read_bytes(), sample)
+        if not checks["asset_materialize"]:
+            raise RuntimeError("Cloud media restore-to-render-cache verification failed.")
+    except (persistence.PersistenceError, storage.StorageError, OSError, RuntimeError) as exc:
+        errors.append(str(exc))
+    finally:
+        cleanup_errors = []
+        try:
+            storage.delete_object(project_id, filename)
+        except storage.StorageError as exc:
+            cleanup_errors.append(str(exc))
+        try:
+            persistence.delete_project(project_id)
+        except persistence.PersistenceError as exc:
+            cleanup_errors.append(str(exc))
+        try:
+            cache_file.unlink(missing_ok=True)
+            cache_file.parent.rmdir()
+        except OSError:
+            pass
+        checks["cleanup"] = not cleanup_errors
+        errors.extend(cleanup_errors)
+
+    ok = all(checks.values()) and not errors
+    return JSONResponse(
+        status_code=200 if ok else 502,
+        content={"status": "passed" if ok else "failed", "checks": checks,
+                 "temporary_data_removed": checks["cleanup"], "errors": errors[:3]},
+    )
+
 app.include_router(dashboard_router)

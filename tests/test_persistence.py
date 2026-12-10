@@ -66,6 +66,16 @@ class SupabasePersistenceTests(unittest.TestCase):
             with self.assertRaises(persistence.PersistenceError):
                 persistence.get_project("project-1")
 
+    @patch("app.persistence.urlopen")
+    def test_delete_project_uses_uuid_filter_and_delete_method(self, mocked):
+        mocked.return_value = FakeResponse()
+        import uuid
+        project_id = str(uuid.uuid4())
+        self.assertTrue(persistence.delete_project(project_id))
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.method, "DELETE")
+        self.assertIn(f"id=eq.{project_id}", request.full_url)
+
     def test_invalid_backend_is_rejected(self):
         with patch.dict(os.environ, {"NEXORA_STORAGE_BACKEND": "other"}):
             with self.assertRaises(persistence.PersistenceError):

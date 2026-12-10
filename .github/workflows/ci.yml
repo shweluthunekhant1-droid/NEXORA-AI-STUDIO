@@ -47,6 +47,10 @@ jobs:
         run: python -m compileall -q app tests scripts
       - name: Check Studio UI contract and JavaScript syntax
         run: python scripts/check_studio_ui.py
+      - name: Install FFmpeg rendering test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-cjk
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Test owner migration on ephemeral PostgreSQL

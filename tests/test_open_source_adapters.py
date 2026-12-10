@@ -44,7 +44,7 @@ class OpenSourceAdapterTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             engine = open_source_engine_status()["capabilities"]["script"]["engines"][0]
         self.assertEqual(engine["status"], "endpoint_configured_not_tested")
-        self.assertFalse(engine["configuration_complete"])
+        self.assertTrue(engine["configuration_complete"])
         self.assertTrue(engine["endpoint_configured"])
 
 

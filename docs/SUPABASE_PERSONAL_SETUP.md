@@ -23,6 +23,16 @@ The FastAPI backend now has an opt-in Supabase PostgREST adapter for project JSO
 
 Before enabling cloud mode, confirm that `nexora_projects` is exposed to the Data REST API and that the `service_role` has the required table grants. Supabase changed Data API exposure defaults in 2026; do not assume a table is automatically exposed. Keep RLS enabled and do not grant `anon` or `authenticated` access.
 
+## Live connection smoke test
+
+A cleanup-safe live test is available at `scripts/supabase_smoke.py`. From the repository root, run it only after configuring the server-side environment variables in the host environment (never paste the secret into chat or commit it):
+
+```sh
+NEXORA_STORAGE_BACKEND=supabase python -m scripts.supabase_smoke
+```
+
+It verifies project create/read/update/list and private Storage upload/download using a unique temporary test record/object, then attempts to delete both. A cleanup warning means the named test resource may remain and must be removed from the Supabase dashboard or by an administrator. The script never prints the secret key or raw API response bodies. Run it against the personal project before switching the live app from filesystem to Supabase mode.
+
 ## Important remaining limitation
 
 Project metadata/JSON and uploaded image/video/audio assets now have opt-in Supabase adapters. Uploads go to the private bucket under a per-project object prefix; project reads materialize missing media into the local renderer workspace. Rendered exports remain on the configured local filesystem. This is not yet a full cloud backup or multi-device export sync. Do not deploy Supabase mode until server secrets, Data API exposure, and the live create/read/update/list plus private media upload/download smoke tests have passed.
@@ -30,8 +40,8 @@ Project metadata/JSON and uploaded image/video/audio assets now have opt-in Supa
 ## Next integration steps
 
 1. Configure server-only environment variables and verify live Data API table exposure.
-2. Run a live project create/read/update/list smoke test against the personal Supabase project.
-3. Run a live private Storage upload/download smoke test for image, video and audio, enforcing the 50 MiB object ceiling.
+2. Run `scripts/supabase_smoke.py` and require every PASS plus both cleanup confirmations.
+3. Run a live private Storage upload/download smoke test for real image, video and audio files, enforcing the 50 MiB object ceiling.
 4. Add cloud deletion/cleanup and synchronize rendered exports if multi-device export access is required.
 5. Add live integration tests for object upload/download, auth denial, quota handling and cleanup.
 6. Run Supabase security/performance advisors and a restore/export drill before relying on cloud data.

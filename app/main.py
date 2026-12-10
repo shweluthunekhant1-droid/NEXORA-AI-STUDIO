@@ -379,6 +379,73 @@ def save_project(path: Path, project):
     _write_project_cache(path, project)
 
 
+def _persist_export_asset(path: Path, project: dict, export_key: str, output: Path, extension: str, content_type: str):
+    """Persist completed exports in the private bucket when cloud mode is active."""
+    if not persistence.supabase_enabled():
+        return
+    size = output.stat().st_size
+    if size <= 0:
+        raise HTTPException(status_code=500, detail="Rendered export is empty.")
+    if size > storage.MAX_OBJECT_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="This export exceeds the private cloud bucket's 50 MiB per-file limit. Choose a shorter or lower-resolution export.",
+        )
+    project_id = str(uuid.UUID(path.stem))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    try:
+        storage.upload_object(project_id, filename, output.read_bytes(), content_type)
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    exports = project.setdefault("render_exports", {})
+    previous = exports.get(export_key)
+    exports[export_key] = f"/projects/{project_id}/export-assets/{filename}"
+    try:
+        save_project(path, project)
+    except HTTPException:
+        try:
+            storage.delete_object(project_id, filename)
+        except storage.StorageError:
+            pass
+        raise
+
+    if isinstance(previous, str):
+        match = re.fullmatch(
+            rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{{32}}\\.(?:mp4|m4a))",
+            previous,
+        )
+        if match:
+            try:
+                storage.delete_object(project_id, match.group(1))
+            except storage.StorageError:
+                pass
+
+
+def _materialize_export_asset(project: dict, project_id: str, export_key: str, output: Path) -> Path:
+    """Restore a private cloud export into the ephemeral local download cache."""
+    if output.is_file():
+        return output
+    exports = project.get("render_exports") or {}
+    reference = exports.get(export_key)
+    safe_id = str(uuid.UUID(project_id))
+    match = re.fullmatch(
+        rf"/projects/{re.escape(safe_id)}/export-assets/([a-f0-9]{{32}}\\.(?:mp4|m4a))",
+        reference or "",
+    )
+    if not match or not persistence.supabase_enabled():
+        raise HTTPException(status_code=404, detail="Export not found.")
+    try:
+        data = storage.download_object(safe_id, match.group(1))
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix(output.suffix + ".part")
+    temporary.write_bytes(data)
+    temporary.replace(output)
+    return output
+
+
 class ProjectRequest(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     idea: str = Field(min_length=1, max_length=3000)
@@ -866,10 +933,19 @@ def create_render(project_id: str, request: RenderRequest | None = None):
             burn_subtitles=options.burn_subtitles,
             platform_format=options.platform_format
         )
+        variant = "with-audio" if options.include_audio else "video-only"
+        _persist_export_asset(
+            project_path(project_id),
+            project,
+            variant,
+            output,
+            "mp4",
+            "video/mp4",
+        )
         return {
             "status": "rendered",
-            "file": f"/renders/{project_id}?variant={'with-audio' if options.include_audio else 'video-only'}",
-            "variant": "with-audio" if options.include_audio else "video-only",
+            "file": f"/renders/{project_id}?variant={variant}",
+            "variant": variant,
             "video_style": options.video_style,
             "platform_format": options.platform_format,
             "burn_subtitles": options.burn_subtitles,
@@ -888,6 +964,15 @@ def create_audio_export(project_id: str):
     read_project(project_path(project_id))
     try:
         output = render_audio_mix(project_id)
+        project = read_project(project_path(project_id))
+        _persist_export_asset(
+            project_path(project_id),
+            project,
+            "audio-mix",
+            output,
+            "m4a",
+            "audio/mp4",
+        )
         return {
             "status": "rendered",
             "file": f"/audio-renders/{project_id}",
@@ -909,8 +994,7 @@ def get_audio_export(project_id: str):
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid project ID")
     output = EXPORTS / f"{safe_id}-audio-mix.m4a"
-    if not output.exists():
-        raise HTTPException(status_code=404, detail="Audio export not found")
+    _materialize_export_asset(project, safe_id, "audio-mix", output)
     return FileResponse(
         output,
         media_type="audio/mp4",
@@ -923,9 +1007,9 @@ def get_render(project_id: str, variant: str = "with-audio"):
     read_project(project_path(project_id))
     if variant not in {"with-audio", "video-only"}:
         raise HTTPException(status_code=400, detail="Invalid render variant")
-    output = EXPORTS / f"{uuid.UUID(project_id)}-{variant}.mp4"
-    if not output.exists():
-        raise HTTPException(status_code=404, detail="Render not found")
+    safe_id = str(uuid.UUID(project_id))
+    output = EXPORTS / f"{safe_id}-{variant}.mp4"
+    _materialize_export_asset(project, safe_id, variant, output)
     return FileResponse(
         output,
         media_type="video/mp4",

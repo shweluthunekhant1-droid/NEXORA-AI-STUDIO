@@ -31,6 +31,27 @@ class Round3MediaAdapterTests(unittest.TestCase):
             with self.assertRaises(OpenSourceAdapterError):
                 _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "prompt")
 
+    def test_worker_auth_requires_username_and_password_together(self):
+        from app.providers.round3_media_adapters import _worker_auth
+        for env in (
+            {"NEXORA_WAN_API_USERNAME": "worker"},
+            {"NEXORA_WAN_API_PASSWORD": "secret"},
+        ):
+            with patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(OpenSourceAdapterError):
+                    _worker_auth("NEXORA_WAN")
+
+    def test_worker_auth_returns_basic_auth_when_configured(self):
+        import httpx
+        from app.providers.round3_media_adapters import _worker_auth
+        env = {
+            "NEXORA_WAN_API_USERNAME": "nexora",
+            "NEXORA_WAN_API_PASSWORD": "private-test-password",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            auth = _worker_auth("NEXORA_WAN")
+        self.assertIsInstance(auth, httpx.BasicAuth)
+
     def test_wan_prompt_length_is_validated_before_network(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(OpenSourceAdapterError):

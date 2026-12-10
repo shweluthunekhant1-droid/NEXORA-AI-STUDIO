@@ -125,6 +125,7 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         project_id = str(uuid.uuid4())
         self.client.cookies.set("nexora_access", "access-token")
         cases = [
+            ("GET", f"/projects/{project_id}", {}),
             ("PUT", f"/projects/{project_id}/scenes", {"json": {"scenes": []}}),
             ("POST", f"/projects/{project_id}/scenes/1/image", {"files": {"file": ("x.png", b"image")}}),
             ("POST", f"/projects/{project_id}/scenes/1/video", {"files": {"file": ("x.mp4", b"video")}}),
@@ -157,6 +158,12 @@ class SupabaseAccountRouteTests(unittest.TestCase):
                     response = self.client.request(method, url, **kwargs)
                     self.assertEqual(response.status_code, 404, response.text)
                     read_project.assert_called_once()
+
+    def test_account_mode_requires_a_session_for_all_non_auth_api_routes(self):
+        for path in ("/agents", "/providers", "/system", "/projects", "/admin/storage-smoke"):
+            with self.subTest(path=path):
+                response = self.client.get(path) if path != "/admin/storage-smoke" else self.client.post(path)
+                self.assertEqual(response.status_code, 401, response.text)
 
     @patch("app.main.identity.validate_access_token", return_value="owner-user")
     @patch("app.main.persistence.list_projects", return_value=[])

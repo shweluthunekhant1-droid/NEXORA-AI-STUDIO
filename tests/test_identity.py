@@ -90,6 +90,15 @@ class IdentityAdapterTests(unittest.TestCase):
         self.assertEqual(result["user_id"], "user-123")
         update.assert_called_once_with("new-access", "new-password-long")
 
+    @patch("app.identity.urlopen")
+    def test_password_recovery_uses_canonical_studio_redirect_by_default(self, mocked):
+        from urllib.parse import parse_qs, urlparse
+        mocked.return_value = FakeResponse({})
+        identity.request_password_reset("user@example.com")
+        request = mocked.call_args.args[0]
+        redirect = parse_qs(urlparse(request.full_url).query)["redirect_to"][0]
+        self.assertEqual(redirect, "https://nexora-ai-studio.onrender.com/studio")
+
     def test_request_context_is_scoped(self):
         token = identity.set_current_user("user-123")
         try:

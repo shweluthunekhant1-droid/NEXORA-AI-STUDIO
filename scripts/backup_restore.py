@@ -143,7 +143,7 @@ def restore_backup(archive: Path, destination: Path) -> dict:
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
         raise
-    return {"status": "restored", "destination": str(destination), **verified}
+    return {**verified, "status": "restored", "destination": str(destination)}
 
 
 def main():

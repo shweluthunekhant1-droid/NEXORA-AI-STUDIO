@@ -663,7 +663,7 @@ async function startProviderGeneration() {
  try {
   const readiness = await api('/providers');
   const capabilityStatus = readiness.capabilities && readiness.capabilities[capability];
-  if (!readiness.security || readiness.security.external_generation_enabled !== true ||
+  if (!readiness.security || readiness.external_generation_enabled !== true ||
       !capabilityStatus || capabilityStatus.status !== 'configured_not_tested') {
    $('generationStatus').textContent = 'Not submitted. This capability is not enabled and configured on the server; no paid request was sent.';
    return;

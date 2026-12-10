@@ -104,6 +104,21 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
  <div class="panel" style="border-color:#806b3f"><strong style="color:var(--gold)">အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ</strong><p class="muted">AI Image / Video / Voice / Music ကို အလိုအလျောက်ဖန်တီးပေးနိုင်သည့် Provider မချိတ်ဆက်ရသေးပါ။ လက်ရှိမှာ ကိုယ်ပိုင်ပုံ၊ ဗီဒီယို၊ အသံဖိုင်များ Upload လုပ်ပြီး Scene ပြင်ဆင်နိုင်သည်။ MP4 Export သည် Server တွင် FFmpeg ရှိမှ အလုပ်လုပ်မည်။</p></div>
  <div class="panel" id="storageNotice" style="border-color:#8b7445"><strong style="color:var(--gold)" id="storageHeading">Cloud Storage အခြေအနေ စစ်ဆေးနေသည်</strong><p class="muted" id="storageMessage">Database နှင့် Private Media Bucket ချိတ်ဆက်မှုကို စစ်ဆေးနေသည်...</p><button type="button" class="secondary" id="cloudSmokeButton">Run Cloud Storage Test</button><p class="muted" id="cloudSmokeMessage" role="status" aria-live="polite">စမ်းသပ်မှုသည် ယာယီ Project နှင့် 1×1 ပုံကို အသုံးပြုပြီး အောင်မြင်ပါက အလိုအလျောက် ဖျက်ပေးမည်။</p></div>
 
+ <section class="panel" id="backupPanel">
+  <h2>Cloud Backup & Restore</h2>
+  <p class="muted">Encrypted backup ကို သင့်စက်ထဲ download လုပ်ပြီး သိမ်းထားနိုင်သည်။ Restore သည် တူညီသော Project ID ရှိပြီးသား data ကို overwrite မလုပ်ဘဲ ငြင်းပယ်မည်။</p>
+  <label>Backup Passphrase · အနည်းဆုံး 12 လုံး</label>
+  <input id="backupPassphrase" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Use a unique passphrase and keep it private">
+  <div class="quick-nav">
+   <button type="button" id="createBackupButton">Create Encrypted Backup</button>
+   <button type="button" class="secondary" id="restoreBackupButton">Restore Backup File</button>
+  </div>
+  <label>Restore file (.nxb)</label>
+  <input id="restoreBackupFile" type="file" accept=".nxb,application/octet-stream">
+  <p class="muted" id="backupMessage" role="status" aria-live="polite">Passphrase ကို server သို့ request လုပ်ချိန်တွင်သာ ပို့မည်ဖြစ်ပြီး browser storage ထဲ မသိမ်းပါ။</p>
+  <p class="muted">မှတ်ချက် — လက်ရှိ Project 0 ခု ဖြစ်ပါက empty backup/restore သည် encryption နှင့် endpoint ကိုသာ စမ်းသပ်မည်။ Project နှင့် Media restore ကို အတည်ပြုရန် အမှန်တကယ် data ပါသော backup လိုအပ်သည်။</p>
+ </section>
+
  <details class="panel">
   <summary>နည်းပညာဆိုင်ရာ Agent အချက်အလက် (ရွေးချယ်ကြည့်ရန်)</summary>
   <p class="muted">ဤအပိုင်းသည် လက်ရှိ AI ဖန်တီးပေးနေခြင်းမဟုတ်ဘဲ အလုပ်ခွဲဝေမှု အချက်အလက်သာ ဖြစ်သည်။</p>
@@ -509,6 +524,62 @@ async function runCloudStorageSmoke() {
  }
 }
 
+$('createBackupButton').addEventListener('click', async () => {
+ const passphrase = $('backupPassphrase').value;
+ const message = $('backupMessage');
+ const button = $('createBackupButton');
+ if (passphrase.length < 12) { message.textContent = 'Passphrase အနည်းဆုံး 12 လုံး ထည့်ပါ။'; return; }
+ button.disabled = true;
+ message.textContent = 'Encrypted cloud backup ဖန်တီးနေသည်...';
+ try {
+  const headers = {};
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+  const response = await fetch('/admin/cloud-backup', {
+   method:'POST', headers, credentials:'same-origin',
+   body:JSON.stringify({passphrase}), headers:{...headers,'Content-Type':'application/json'}
+  });
+  if (!response.ok) throw new Error(await response.text());
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'NEXORA-cloud-backup.nxb';
+  document.body.appendChild(link); link.click(); link.remove();
+  URL.revokeObjectURL(url);
+  message.textContent = 'Backup created. Keep the .nxb file and passphrase separately in a safe place.';
+ } catch (error) {
+  message.textContent = 'Backup မအောင်မြင်ပါ: ' + error.message;
+ } finally { button.disabled = false; }
+});
+
+$('restoreBackupButton').addEventListener('click', async () => {
+ const passphrase = $('backupPassphrase').value;
+ const file = $('restoreBackupFile').files[0];
+ const message = $('backupMessage');
+ const button = $('restoreBackupButton');
+ if (passphrase.length < 12) { message.textContent = 'Backup Passphrase အနည်းဆုံး 12 လုံး ထည့်ပါ။'; return; }
+ if (!file) { message.textContent = 'Restore လုပ်ရန် .nxb backup file ရွေးပါ။'; return; }
+ if (!window.confirm('Restore သည် Backup ထဲရှိ Project အသစ်များကိုသာ ထည့်မည်။ ရှိပြီးသား Project ID နှင့် တိုက်ဆိုင်ပါက overwrite မလုပ်ဘဲ ရပ်မည်။ ဆက်လုပ်မလား?')) return;
+ button.disabled = true;
+ message.textContent = 'Backup integrity စစ်ဆေးပြီး restore လုပ်နေသည်...';
+ try {
+  const headers = {};
+  if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+  const form = new FormData();
+  form.append('passphrase', passphrase);
+  form.append('file', file, file.name);
+  const response = await fetch('/admin/cloud-restore', {
+   method:'POST', headers, credentials:'same-origin', body:form
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || 'Restore request failed.');
+  message.textContent = 'RESTORE PASS — ' + result.projects + ' project(s), ' + result.media_files + ' media file(s) restored.';
+  await loadProjects();
+ } catch (error) {
+  message.textContent = 'Restore မအောင်မြင်ပါ: ' + error.message;
+ } finally { button.disabled = false; }
+});
+
 function escapeHtml(value) {
  return String(value).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
@@ -898,220 +969,3 @@ async function loadAudioTracks() {
    if (tracks[track]) {
     status.textContent = 'Uploaded and ready for MP4 mix.';
     preview.src = tracks[track];
-    preview.hidden = false;
-    const download = $(track + 'Download');
-    download.href = tracks[track] + '?download=true';
-    download.hidden = false;
-   } else {
-    status.textContent = 'No ' + (track === 'music' ? 'background music' : 'voiceover') + ' uploaded.';
-    preview.removeAttribute('src');
-    preview.hidden = true;
-    $(track + 'Download').hidden = true;
-   }
-  }
- } catch (e) {
-  $('voiceoverStatus').textContent = 'Audio status unavailable.';
-  $('musicStatus').textContent = 'Audio status unavailable.';
- }
-}
-
-async function uploadAudioTrack(track) {
- if (!activeProjectId) return;
- const input = $(track + 'File');
- const status = $(track + 'Status');
- const preview = $(track + 'Preview');
- const file = input.files && input.files[0];
- if (!file) return;
- if (file.size > 25 * 1024 * 1024) {
-  status.textContent = 'Audio file is too large. Maximum size is 25 MB.';
-  input.value = '';
-  return;
- }
- status.textContent = 'Uploading audio...';
- try {
-  const form = new FormData();
-  form.append('file', file);
-  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/audio/' + track, {
-   method:'POST', body:form
-  });
-  preview.src = result.audio_url;
-  preview.hidden = false;
-  const download = $(track + 'Download');
-  download.href = result.audio_url + '?download=true';
-  download.hidden = false;
-  status.textContent = 'Uploaded. This track will be included in the next MP4 render.';
- } catch (e) {
-  status.textContent = 'Audio upload error: ' + e.message;
- }
-}
-
-async function loadScriptDraft() {
- if (!activeProjectId) return;
- try {
-  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script');
-  if (result.script) {
-   $('scriptMessage').textContent = 'Draft ready · ' + result.script.total_duration_seconds + ' seconds · review before use.';
-   $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
-   updateSubtitleDownloadLink();
-   $('subtitleDownload').hidden = false;
-  } else {
-   $('scriptMessage').textContent = 'No script draft yet.';
-   $('scriptReport').textContent = '';
-   $('subtitleDownload').hidden = true;
-  }
- } catch (e) {
-  $('scriptMessage').textContent = 'Script load error: ' + e.message;
- }
-}
-
-async function generateScriptDraft() {
- if (!activeProjectId) return;
- $('scriptMessage').textContent = 'Building editable script and subtitle draft...';
- try {
-  const scenesSaved = await saveScenes();
-  if (scenesSaved === false) throw new Error('Scene changes could not be saved.');
-  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/script/generate', {method:'POST'});
-  $('scriptMessage').textContent = 'Draft created from scene descriptions. Please review the wording.';
-  $('scriptReport').textContent = JSON.stringify(result.script, null, 2);
-  $('subtitleDownload').href = '/projects/' + encodeURIComponent(activeProjectId) + '/subtitles.srt';
-  $('subtitleDownload').hidden = false;
- } catch (e) {
-  $('scriptMessage').textContent = 'Script draft error: ' + e.message;
- }
-}
-
-function displayWorkflow(workflow) {
- const pipeline = workflow && workflow.pipeline ? workflow.pipeline : {};
- const agents = Array.isArray(pipeline)
-  ? pipeline.map(item => [item.agent || item.name || 'Agent', item])
-  : Object.entries(pipeline);
- const labels = {
-  completed:'Completed', ready:'Ready', draft_available:'Draft available',
-  draft_generator_ready:'Draft generator ready', provider_required:'Provider required',
-  needs_attention:'Needs attention', blocked:'Blocked'
- };
- $('workflowAgents').innerHTML = agents.map(([name,item]) => {
-  const status = String(item.status || 'unknown');
-  return '<div class="workflow-card"><strong>' +
-   escapeHtml(String(name).replace(/_/g,' ')) +
-   '</strong><div class="workflow-state">' +
-   escapeHtml(labels[status] || status) +
-   '</div><div class="muted" style="margin-top:7px">' +
-   escapeHtml(item.output || 'No details reported.') +
-   '</div></div>';
- }).join('');
- const qa = workflow.quality_check || {};
- $('workflowQA').textContent =
-  'Quality check: ' + (qa.render_ready ? 'RENDER READY' : 'NOT READY') +
-  ' · Scenes ' + (qa.valid_scene_count ?? 0) + '/' + (qa.scene_count ?? 0) +
-  ' · FFmpeg ' + (qa.ffmpeg_available ? 'available' : 'missing');
- const warnings = Array.isArray(qa.warnings) ? qa.warnings : [];
- $('workflowWarnings').innerHTML = warnings.map(w =>
-  '<li>' + escapeHtml(w) + '</li>'
- ).join('');
- $('workflowMessage').textContent =
-  'Workflow updated: ' + (workflow.updated_at || 'available');
- $('workflowReport').textContent = JSON.stringify(workflow,null,2);
-}
-
-async function loadWorkflow() {
- if (!activeProjectId) return;
- $('workflowMessage').textContent = 'Loading workflow...';
- try {
-  const result = await api(
-   '/projects/' + encodeURIComponent(activeProjectId) + '/workflow'
-  );
-  if (result && result.workflow && result.workflow.pipeline) {
-   displayWorkflow(result.workflow);
-  } else {
-   $('workflowAgents').innerHTML = '';
-   $('workflowQA').textContent = 'No quality check results yet.';
-   $('workflowWarnings').innerHTML = '';
-   $('workflowReport').textContent = '';
-   $('workflowMessage').textContent =
-    result.message || 'Run the workflow to begin.';
-  }
- } catch (e) {
-  $('workflowMessage').textContent = 'Workflow load error: ' + e.message;
- }
-}
-
-async function runAgentWorkflow() {
- if (!activeProjectId) return;
- $('workflowMessage').textContent = 'Checking agents and project readiness...';
- try {
-  const saved = await saveScenes();
-  if (saved === false) throw new Error('Scene changes could not be saved.');
-  const result = await api(
-   '/projects/' + encodeURIComponent(activeProjectId) + '/agents/run',
-   {method:'POST'}
-  );
-  if (result && result.workflow) displayWorkflow(result.workflow);
-  else await loadWorkflow();
- } catch (e) {
-  $('workflowMessage').textContent = 'Workflow error: ' + e.message;
- }
-}
-
-async function initializeAuthentication() {
- try {
-  const response = await fetch('/auth/config', {credentials:'same-origin', cache:'no-store'});
-  const config = await response.json();
-  accountMode = config.mode === 'account';
-  $('sharedAuth').hidden = accountMode;
-  $('accountAuth').hidden = !accountMode;
-  if (accountMode) {
-   const recovery = new URLSearchParams(window.location.hash.slice(1));
-   if (recovery.get('type') === 'recovery' && recovery.get('access_token') && recovery.get('refresh_token')) {
-    $('accountAuth').hidden = true;
-    $('passwordResetForm').hidden = false;
-    $('authMessage').textContent = 'Recovery link အတည်ပြုပြီးပါပြီ။ Password အသစ်ထည့်ပါ။';
-   }
-   try {
-    await api('/auth/me');
-    sessionActive = true;
-    document.body.classList.add('authenticated');
-   } catch (_) {
-    sessionActive = false;
-   }
-  }
- } catch (_) {
-  $('authMessage').textContent = 'Authentication configuration unavailable.';
- }
- await load();
-}
-initializeAuthentication();
-</script>
-
-<script>
-(async function checkNexoraCloudStorage() {
-  const heading = document.getElementById("storageHeading");
-  const message = document.getElementById("storageMessage");
-  const panel = document.getElementById("storageNotice");
-  if (!heading || !message || !panel) return;
-  try {
-    const response = await fetch("/health", { cache: "no-store" });
-    if (!response.ok) throw new Error("health endpoint unavailable");
-    const health = await response.json();
-    const connected = health.status === "ok"
-      && health.project_storage === "supabase"
-      && health.cloud_database === "connected"
-      && health.private_media_bucket === "connected";
-    if (connected) {
-      heading.textContent = "Supabase Health Endpoints Connected";
-      message.textContent = "Database နှင့် Private Bucket health endpoints များက တုံ့ပြန်နေသည်။ ဤ health check သည် project/media write-read round-trip ကို မစမ်းသပ်ပါ။ Cloud persistence ကို အားကိုးမီ authenticated storage smoke test နှင့် backup restore စမ်းသပ်မှုများ လိုအပ်သည်။";
-      panel.style.borderColor = "#477a55";
-    } else {
-      heading.textContent = "Cloud Storage ချိတ်ဆက်မှု မပြည့်စုံသေးပါ";
-      message.textContent = "Cloud Database သို့မဟုတ် Private Media Bucket မချိတ်ဆက်နိုင်သေးပါ။ လက်ရှိ filesystem storage သည် Render Free တွင် ယာယီသာဖြစ်နိုင်သည်။";
-      panel.style.borderColor = "#8b7445";
-    }
-  } catch (_) {
-    heading.textContent = "Cloud Storage အခြေအနေ မသိရသေးပါ";
-    message.textContent = "Live health check ကို မရနိုင်သေးပါ။ Cloud သိမ်းဆည်းမှု အလုပ်လုပ်ကြောင်း မအတည်ပြုနိုင်သေးပါ။";
-  }
-})();
-</script>
-
-</body>
-</html>

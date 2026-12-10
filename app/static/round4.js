@@ -57,7 +57,8 @@
         } else {
           const missingNodes = (result.missing_nodes || []).join(", ");
           const missingModels = (result.missing_models || []).map(item => item.selected).join(", ");
-          const detail = missingNodes ? " Missing nodes: " + missingNodes + "." : (missingModels ? " Missing model files: " + missingModels + "." : "");
+          const unverifiedModels = (result.unverified_models || []).map(item => item.selected || item.reason).join(", ");
+          const detail = missingNodes ? " Missing nodes: " + missingNodes + "." : (missingModels ? " Missing model files: " + missingModels + "." : (unverifiedModels ? " Model selection not verifiable: " + unverifiedModels + "." : ""));
           status(videoStatus, "Worker preflight blocked: " + result.status + "." + detail + " No video job was submitted.");
         }
       } catch (error) { status(videoStatus, "Worker preflight failed: " + error.message); }

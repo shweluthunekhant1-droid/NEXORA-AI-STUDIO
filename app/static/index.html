@@ -37,6 +37,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
  <div class="status" id="status">● Connecting...</div>
 </header>
 <main>
+ <section class="panel" id="authPanel">
+  <h2>Private Studio Access</h2>
+  <p class="muted">For protected deployments, enter your private studio access token. It is exchanged for an HttpOnly session cookie and is not saved in browser storage.</p>
+  <form id="authForm">
+   <label>Studio access token</label>
+   <input id="authToken" type="password" minlength="32" maxlength="512" autocomplete="current-password" placeholder="Paste your server access token">
+   <button type="submit">Unlock Studio</button>
+   <button type="button" class="secondary" id="signOutButton">Sign Out</button>
+  </form>
+  <div id="authMessage" class="muted" role="status"></div>
+ </section>
  <h1>Creative Command Center</h1>
  <p class="muted">Your multi-agent media production workspace.</p>
 
@@ -154,10 +165,31 @@ let activeProjectId = null;
 let activeProjectLanguage = 'und';
 
 async function api(path, options={}) {
- const response = await fetch(path, options);
+ const response = await fetch(path, {...options, credentials:"same-origin"});
  if (!response.ok) throw new Error(await response.text());
  return response.json();
 }
+
+
+$('authForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ const token = $('authToken').value.trim();
+ $('authMessage').textContent = 'Checking access token...';
+ try {
+  await api('/auth/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
+  $('authToken').value = '';
+  $('authMessage').textContent = 'Studio unlocked for this browser session.';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'Access denied: ' + error.message;
+ }
+});
+$('signOutButton').addEventListener('click', async () => {
+ try { await api('/auth/session', {method:'DELETE'}); } catch (_) {}
+ $('authMessage').textContent = 'Signed out. Refresh the page to lock the studio.';
+ $('details').hidden = true;
+ $('projects').textContent = 'Sign in to view projects.';
+});
 
 async function load() {
  try {

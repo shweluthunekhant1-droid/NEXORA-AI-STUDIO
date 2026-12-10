@@ -32,7 +32,10 @@ MAX_IMAGE_SIZE = 8 * 1024 * 1024
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
 MAX_VIDEO_SIZE = 100 * 1024 * 1024
 
-REQUIRE_AUTH = os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
+def auth_required() -> bool:
+    return os.environ.get("NEXORA_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
 COOKIE_SECURE = os.environ.get("NEXORA_COOKIE_SECURE", "true").strip().lower() in {"1", "true", "yes", "on"}
 SESSION_COOKIE = "nexora_session"
 PUBLIC_PATHS = {"/", "/health", "/studio", "/auth/session"}
@@ -49,7 +52,7 @@ app = FastAPI(
 
 @app.middleware("http")
 async def enforce_api_auth(request: Request, call_next):
-    if not REQUIRE_AUTH or request.url.path in PUBLIC_PATHS:
+    if not auth_required() or request.url.path in PUBLIC_PATHS:
         return await call_next(request)
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if len(configured_token) < 32:
@@ -75,7 +78,7 @@ class SessionRequest(BaseModel):
 @app.post("/auth/session")
 def create_auth_session(request: SessionRequest, response: Response):
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
-    if not REQUIRE_AUTH or len(configured_token) < 32:
+    if not auth_required() or len(configured_token) < 32:
         raise HTTPException(status_code=503, detail="Session authentication is not configured.")
     if not secrets.compare_digest(request.token, configured_token):
         raise HTTPException(status_code=401, detail="Invalid access token.")

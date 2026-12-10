@@ -8,6 +8,7 @@ import os
 from contextvars import ContextVar
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import quote
 
 
 _current_user_id = ContextVar("nexora_current_user_id", default=None)
@@ -38,7 +39,7 @@ def _config():
     return base, key
 
 
-def _auth_request(path, payload=None, access_token=None):
+def _auth_request(path, payload=None, access_token=None, method=None):
     base, key = _config()
     headers = {"apikey": key, "Accept": "application/json"}
     if payload is not None:
@@ -48,7 +49,7 @@ def _auth_request(path, payload=None, access_token=None):
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     request = Request(base + "/auth/v1/" + path.lstrip("/"),
                       data=body, headers=headers,
-                      method="POST" if payload is not None else "GET")
+                      method=method or ("POST" if payload is not None else "GET"))
     try:
         with urlopen(request, timeout=12) as response:
             raw = response.read()
@@ -121,6 +122,23 @@ def request_password_reset(email):
     email = str(email).strip().lower()
     if not email or len(email) > 254 or "@" not in email:
         raise IdentityError("Enter a valid email address.")
-    _auth_request("recover", {"email": email})
+    redirect_to = os.environ.get(
+        "NEXORA_AUTH_REDIRECT_URL",
+        "https://nexora-ai-studio-preview-lfm4.onrender.com/studio"
+    ).strip()
+    if not redirect_to.startswith("https://"):
+        raise IdentityError("Password recovery redirect must use HTTPS.")
+    _auth_request("recover?redirect_to=" + quote(redirect_to, safe=""),
+                  {"email": email})
     # Deliberately identical for existing and unknown accounts.
     return {"status": "if_account_exists_email_sent"}
+
+
+def update_password(access_token, password):
+    if not isinstance(password, str) or len(password) < 12 or len(password) > 128:
+        raise IdentityError("Password must be between 12 and 128 characters.")
+    user_id = validate_access_token(access_token)
+    if not user_id:
+        raise IdentityError("Recovery link is invalid or expired.")
+    _auth_request("user", {"password": password}, access_token, method="PUT")
+    return {"user_id": user_id}

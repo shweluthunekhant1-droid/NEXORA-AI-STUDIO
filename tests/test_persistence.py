@@ -60,7 +60,8 @@ class SupabasePersistenceTests(unittest.TestCase):
             {"project_data": {"id": project_id, "owner_id": owner_id, "title": "Owned"}}
         ]).encode())
         try:
-            result = persistence.get_project(project_id)
+            with patch.dict(os.environ, {"NEXORA_AUTH_MODE": "supabase"}):
+                result = persistence.get_project(project_id)
         finally:
             identity.reset_current_user(token)
         self.assertEqual(result["owner_id"], owner_id)

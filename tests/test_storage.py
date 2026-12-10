@@ -33,6 +33,15 @@ class PrivateStorageTests(unittest.TestCase):
         self.env.stop()
 
     @patch("app.storage.urlopen")
+    def test_health_check_verifies_private_bucket_without_upload(self, mocked):
+        mocked.return_value = FakeResponse(b'{"id":"nexora-private"}')
+        self.assertTrue(storage.health_check())
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.method, "GET")
+        self.assertIn("/storage/v1/bucket/nexora-private", request.full_url)
+        self.assertEqual(request.get_header("Apikey"), "sb_secret_test-secret")
+
+    @patch("app.storage.urlopen")
     def test_upload_uses_private_bucket_and_server_secret(self, mocked):
         mocked.return_value = FakeResponse()
         result = storage.upload_object(self.project_id, self.filename, b"image-data", "image/jpeg")

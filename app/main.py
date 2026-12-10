@@ -145,7 +145,7 @@ async def enforce_api_auth(request: Request, call_next):
         if parsed_origin.netloc.lower() != expected_host or parsed_origin.scheme.lower() != expected_scheme:
             return JSONResponse(status_code=403, content={"detail": "Cross-origin request rejected."})
     public_auth_paths = {
-        "/auth/session", "/auth/signup", "/auth/login",
+        "/auth/session", "/auth/signup", "/auth/register", "/auth/login",
         "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/password", "/auth/config"
     }
     if request.url.path in public_auth_paths or not auth_required() and auth_mode != "supabase":

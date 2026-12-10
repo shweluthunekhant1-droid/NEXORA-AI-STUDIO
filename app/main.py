@@ -190,6 +190,8 @@ class SessionRequest(BaseModel):
 
 @app.post("/auth/session")
 def create_auth_session(request: SessionRequest, response: Response):
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "shared_token":
+        raise HTTPException(status_code=404, detail="Shared-token login is disabled.")
     configured_token = os.environ.get("NEXORA_API_TOKEN", "")
     if not auth_required() or len(configured_token) < 32:
         raise HTTPException(status_code=503, detail="Session authentication is not configured.")
@@ -210,6 +212,7 @@ def create_auth_session(request: SessionRequest, response: Response):
 @app.delete("/auth/session")
 def delete_auth_session(response: Response):
     response.delete_cookie(key=SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="strict")
+    _clear_identity_cookies(response)
     return {"status": "signed_out"}
 
 def _set_identity_cookies(response: Response, session: dict):
@@ -227,12 +230,6 @@ def _clear_identity_cookies(response: Response):
     for name in ("nexora_access", "nexora_refresh"):
         response.delete_cookie(name, path="/", httponly=True,
                                secure=COOKIE_SECURE, samesite="strict")
-
-
-@app.post("/auth/signup")
-def auth_signup(request: SessionRequest, response: Response):
-    # This endpoint is replaced by /auth/register in account mode; token model is not accepted.
-    raise HTTPException(status_code=404, detail="Use the account registration endpoint.")
 
 
 class AccountRequest(BaseModel):
@@ -279,8 +276,12 @@ def auth_refresh(request: Request, response: Response):
     return {"status": "refreshed", "user_id": result["user_id"]}
 
 
+class RecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
 @app.post("/auth/recover")
-def auth_recover(request: AccountRequest):
+def auth_recover(request: RecoveryRequest):
     if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() != "supabase":
         raise HTTPException(status_code=404, detail="Account recovery is not enabled.")
     try:

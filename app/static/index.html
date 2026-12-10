@@ -467,6 +467,7 @@ async function loadOutputSettings() {
  try {
   const s = await api('/projects/' + encodeURIComponent(activeProjectId) + '/output-settings');
   $('videoStyle').value = s.video_style || 'cinematic';
+   $('platformFormat').value = s.platform_format || 'youtube_standard';
   $('burnSubtitles').checked = s.burn_subtitles === true;
   $('includeAudio').value = s.include_audio === false ? 'false' : 'true';
   $('subtitleLanguage').value = s.subtitle_language || 'same';

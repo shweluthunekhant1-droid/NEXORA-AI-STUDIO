@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="my">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,49 +44,51 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
 </header>
 <main>
  <section class="panel" id="authPanel">
-  <h2>Private Studio Access</h2>
-  <p class="muted">For protected deployments, enter your private studio access token. It is exchanged for an HttpOnly session cookie and is not saved in browser storage.</p>
+  <h2>ကိုယ်ပိုင် Studio ဝင်ရောက်ရန်</h2>
+  <p class="muted">ကိုယ်ပိုင် Studio access token ဖြင့် ဝင်ပါ။ Token ကို browser storage ထဲတွင် မသိမ်းဆည်းပါ။</p>
   <form id="authForm">
-   <label>Studio access token</label>
+   <label>Studio Access Token</label>
    <input id="authToken" type="password" minlength="32" maxlength="512" autocomplete="current-password" placeholder="Paste your server access token">
-   <button type="submit">Unlock Studio</button>
-   <button type="button" class="secondary" id="signOutButton">Sign Out</button>
+   <button type="submit">Studio ဖွင့်ရန်</button>
+   <button type="button" class="secondary" id="signOutButton">ထွက်ရန်</button>
   </form>
   <div id="authMessage" class="muted" role="status"></div>
  </section>
- <h1>Creative Command Center</h1>
- <p class="muted">Your multi-agent media production workspace.</p>
+ <h1>NEXORA — ရုပ်ရှင်ဖန်တီးရေး Studio</h1>
+ <p class="muted">ဇာတ်လမ်းရေး၊ Scene ပြင်၊ ကိုယ်ပိုင် Media ထည့်ပြီး Video ထုတ်ရန်။ အောက်ပါအဆင့်အတိုင်း လုပ်ဆောင်ပါ။</p>
+ <div class="panel" style="border-color:#806b3f"><strong style="color:var(--gold)">အရေးကြီး — လက်ရှိ AI Generation မဖွင့်ရသေးပါ</strong><p class="muted">AI Image / Video / Voice / Music ကို အလိုအလျောက်ဖန်တီးပေးနိုင်သည့် Provider မချိတ်ဆက်ရသေးပါ။ လက်ရှိမှာ ကိုယ်ပိုင်ပုံ၊ ဗီဒီယို၊ အသံဖိုင်များ Upload လုပ်ပြီး Scene ပြင်ဆင်နိုင်သည်။ MP4 Export သည် Server တွင် FFmpeg ရှိမှ အလုပ်လုပ်မည်။</p></div>
 
- <section class="panel">
-  <h2>Studio Agents</h2>
+ <details class="panel">
+  <summary>နည်းပညာဆိုင်ရာ Agent အချက်အလက် (ရွေးချယ်ကြည့်ရန်)</summary>
+  <p class="muted">ဤအပိုင်းသည် လက်ရှိ AI ဖန်တီးပေးနေခြင်းမဟုတ်ဘဲ အလုပ်ခွဲဝေမှု အချက်အလက်သာ ဖြစ်သည်။</p>
   <div class="grid" id="agents"></div>
- </section>
+ </details>
 
  <section class="panel">
-  <h2>Create New Project</h2>
+  <h2>၁။ ဇာတ်လမ်းအသစ် စတင်ရန်</h2>
   <form id="projectForm">
-   <label>Project title</label>
-   <input id="title" required maxlength="100" placeholder="My cinematic film">
-   <label>Story / Creative idea</label>
-   <textarea id="idea" required maxlength="3000" placeholder="Describe the film you want to create..."></textarea>
-   <label>Project language code (BCP-47 · any language, e.g. en, my, ja, ko, zh-Hans, ar)</label>
-   <input id="language" value="en" maxlength="35" placeholder="en, my-MM, ja, ko, zh-Hans...">
-   <button type="submit">＋ Create Project</button>
+   <label>ဇာတ်လမ်းအမည်</label>
+   <input id="title" required maxlength="100" placeholder="ဥပမာ — နောက်ဆုံးကျန်ရစ်သူ">
+   <label>ဇာတ်လမ်းအကြောင်းအရာ (မြန်မာလို ရေးနိုင်သည်)</label>
+   <textarea id="idea" required maxlength="3000" placeholder="ဖန်တီးလိုသော ဇာတ်လမ်းကို မြန်မာလို ရေးပါ..."></textarea>
+   <label>ဇာတ်လမ်းဘာသာစကား (Language code)</label>
+   <input id="language" value="my" maxlength="35" placeholder="my">
+   <button type="submit">＋ ဇာတ်လမ်းဖန်တီးရန်</button>
   </form>
   <div id="message"></div>
  </section>
 
  <section class="panel">
-  <h2>My Projects</h2>
-  <div id="projects" class="muted">Loading projects...</div>
+  <h2>၂။ ကျွန်ုပ်၏ ဇာတ်လမ်းများ</h2>
+  <div id="projects" class="muted">ဇာတ်လမ်းများ ဖွင့်နေသည်...</div>
  </section>
 
  <section class="panel" id="details" hidden>
-  <h2 id="projectTitle">Project Details</h2>
+  <h2 id="projectTitle">ဇာတ်လမ်းအသေးစိတ်</h2>
   <p id="projectIdea" class="muted"></p>
   <div id="scenes"></div>
   <div class="agent" id="audioPanel" style="margin:14px 0">
-   <strong>Audio Tracks</strong>
+   <strong>၄။ အသံဖိုင်များ ထည့်ရန်</strong>
    <p class="muted">Add your own voiceover and background music. MP3, WAV, OGG, FLAC, M4A or AAC · Max 25 MB each.</p>
    <label>Voiceover</label>
    <input id="voiceoverFile" type="file" accept="audio/*" onchange="uploadAudioTrack('voiceover')">
@@ -98,7 +100,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <audio id="musicPreview" controls hidden style="width:100%;margin:8px 0"></audio><a id="musicDownload" hidden download style="color:#d7b66b">Download music separately</a>
   </div>
   <div class="agent" id="outputSettingsPanel" style="margin:14px 0">
-   <strong>Output Studio · Separate Export Controls</strong>
+   <strong>၅။ Video Export ပြုလုပ်ရန်</strong>
    <p class="muted">Choose the video look, export video with or without audio, and set independent subtitle and voiceover language targets.</p>
    <label>Video style</label>
    <select id="videoStyle">
@@ -141,7 +143,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <div id="separateExports" style="margin-top:10px"></div>
   </div>
   <div id="workflowPanel" class="agent" style="margin:14px 0">
-   <strong>Agent Workflow & QA</strong>
+   <strong>စစ်ဆေးမှုအခြေအနေ (အလိုအလျောက် AI ဖန်တီးမှု မဟုတ်ပါ)</strong>
    <p class="muted">Run the four-agent readiness check for this project.</p>
    <button type="button" onclick="runAgentWorkflow()">Run Agent Workflow</button>
    <div id="workflowMessage" class="muted" style="margin-top:10px">Workflow not checked yet.</div>
@@ -151,31 +153,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#d5d8df;font-size:12px}
    <details style="margin-top:10px"><summary class="muted">Technical workflow report</summary><pre id="workflowReport"></pre></details>
   </div>
   <div class="agent" id="scriptPanel" style="margin:14px 0">
-   <strong>Script & Subtitle Draft</strong>
+   <strong>စာတန်းထိုးနှင့် ဇာတ်ညွှန်း Draft</strong>
    <p class="muted">Formats your scene descriptions into editable narration and timed subtitle cues. It does not translate or call an AI language model.</p>
    <button type="button" onclick="generateScriptDraft()">Generate Script Draft</button>
    <a id="subtitleDownload" hidden style="color:#d7b66b;margin-left:10px" download>Download SRT Subtitles</a>
    <div id="scriptMessage" class="muted" style="margin-top:10px">No script draft yet.</div>
    <pre id="scriptReport"></pre>
   </div>
-  <button onclick="saveScenes()">Save Scene Changes</button>
-  <button onclick="renderProject()" class="secondary">Render MP4 Preview</button>
+  <button onclick="saveScenes()">Scene ပြင်ဆင်ချက် သိမ်းရန်</button>
+  <button onclick="renderProject()" class="secondary">MP4 Preview ထုတ်ရန်</button>
   <div id="renderMessage" class="muted"></div>
-  <h2>Generation Status</h2>
+  <h2>ဖန်တီးမှုအခြေအနေ</h2>
   <pre id="generation"></pre>
-  <button class="secondary" onclick="document.getElementById('details').hidden=true">Close</button>
+  <button class="secondary" onclick="document.getElementById('details').hidden=true">ပိတ်ရန်</button>
  </section>
 
- <section class="panel">
-  <h2>Production Engine</h2>
+ <details class="panel">
+  <summary>AI Provider အခြေအနေ (နည်းပညာပိုင်း)</summary>
   <div class="grid">
-   <div class="agent"><strong>AI Image</strong><span class="muted" id="provider_image">Checking provider status...</span></div>
-   <div class="agent"><strong>AI Video</strong><span class="muted" id="provider_video">Checking provider status...</span></div>
-   <div class="agent"><strong>AI Voice</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
-   <div class="agent"><strong>AI Music</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
+   <div class="agent"><strong>AI ပုံဖန်တီးမှု</strong><span class="muted" id="provider_image">Checking provider status...</span></div>
+   <div class="agent"><strong>AI ဗီဒီယိုဖန်တီးမှု</strong><span class="muted" id="provider_video">Checking provider status...</span></div>
+   <div class="agent"><strong>AI အသံဖန်တီးမှု</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
+   <div class="agent"><strong>AI သီချင်းဖန်တီးမှု</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
   </div>
- </section>
- <p class="muted">NEXORA AI STUDIO · Private media workspace · v0.3.0</p>
+ </details>
+ <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.0</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -264,7 +266,7 @@ async function loadProjects() {
    <strong>${escapeHtml(p.title)}</strong>
    <div class="muted">${escapeHtml(p.status)} · ${p.scenes.length} scenes</div>
   </div>`
- ).join('') : 'No projects yet.';
+ ).join('') : 'ဇာတ်လမ်း မရှိသေးပါ။';
  document.querySelectorAll('.project').forEach(el =>
   el.addEventListener('click', () => openProject(el.dataset.id))
  );

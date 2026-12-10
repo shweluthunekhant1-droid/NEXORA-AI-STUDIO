@@ -57,7 +57,7 @@ Local development authentication is off by default. Do not expose this developme
 2. Create a test project with a short title, a simple idea, and language code en or my.
 3. Open the project from My Projects. Confirm the scene editor appears and the project remains after refreshing the page.
 4. Change the scene's visual description and subtitle. Use Save Scene Changes, refresh, reopen, and confirm the edits persist.
-5. Select TikTok Reels 9:16 vertical, choose Video only, and enable burned subtitles.
+5. Select TikTok Reels 9:16 vertical, choose Video only, enable burned subtitles, and tap Save Output Choices. Close and reopen the project to confirm the platform selection is restored.
 6. Use Generate Script Draft and confirm the SRT download link appears. The draft formats the text already entered; it is not AI copywriting or translation.
 7. Use Run Agent Workflow. Confirm the QA report appears. A Visual/Media status of provider_required is expected while no generation provider is connected.
 8. Use Export Selected Video. Wait for the export-ready message, then tap Download selected MP4.

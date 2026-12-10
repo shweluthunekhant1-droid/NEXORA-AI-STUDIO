@@ -26,7 +26,7 @@
 | Area | Current state | Required evidence |
 |---|---|---|
 | Hosting | Render Free preview; current deploy is live | Approved production hosting, durable storage, capacity, domain and uptime plan |
-| AI providers | fal adapter integrated; no `FAL_KEY`; paid switches off | Add approved provider credentials and complete deliberate real-generation tests for each advertised capability |
+| AI providers | fal queue adapter covers image/video/voice/music; provider registry now advertises only fal; no `FAL_KEY`; both switches remain off | Verify branch CI, then only after adult account-owner review configure server-side credentials and complete separate deliberate tests for each capability |
 | Storage / Backup | Supabase private bucket exists; Render still uses ephemeral filesystem because server secret is not configured | Enable Supabase metadata/media storage; verify upload/download, schedule off-platform backup and pass isolated restore drill |
 | Identity | Supabase Auth and owner-scoped code deployed in preview; shared-token mode remains active | Configure server-only secret and SMTP/Auth settings; complete two-account live isolation, recovery, refresh and logout tests |
 | Rate limiting | In-process limits | Shared/distributed edge limits and concurrency controls |
@@ -56,3 +56,15 @@ These changes improve the preview workflow but do not complete physical Android 
 ## Sign-off
 
 Each blocker needs a dated test result, owner, and reviewer. Official production release remains blocked until all rows are complete and reviewed. A green CI run, successful deployment, or HTTP 200 health response is not sufficient evidence by itself.
+
+
+## Provider readiness integration correction — 2026-12-10
+
+Branch: `feature/provider-integration-readiness-fix` (not deployed and not merged).
+
+- Provider discovery now lists only fal for Image, Video, Voice, and Music because the server generation routes submit through the fal queue adapter. OpenAI is no longer shown as a selectable adapter until a separate OpenAI generation implementation exists.
+- `.env.example` explicitly keeps both external-provider and paid-generation switches false and uses fal as the example Voice provider.
+- Studio readiness now reads the top-level `external_generation_enabled` field returned by `GET /providers`. The generation API repeats the provider readiness check after project lookup, preserving project ownership/404 behavior.
+- Queue submit and poll responses reject unknown lifecycle states. A fal `COMPLETED` response carrying an error is retained as a failed job and does not trigger an unnecessary result fetch.
+- Mocked tests cover the new readiness and queue-state guards. These tests do not call fal or prove that provider credentials work.
+- Live generation remains unverified because the preview has no configured `FAL_KEY`. Do not enable paid generation or deploy this branch as production based on code tests alone.

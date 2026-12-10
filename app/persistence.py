@@ -68,10 +68,23 @@ def health_check():
     return True
 
 
+def _owner_scope():
+    """Return a mandatory owner filter when Supabase Auth mode is enabled."""
+    if os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower() == "supabase":
+        from app.identity import current_user_id
+        owner_id = current_user_id()
+        if not owner_id:
+            raise PersistenceError("Authenticated project owner is required.")
+        return owner_id
+    return None
+
+
 def get_project(project_id):
-    rows = _request("GET", "nexora_projects", query={
-        "id": f"eq.{project_id}", "select": "project_data", "limit": "1",
-    })
+    query = {"id": f"eq.{project_id}", "select": "project_data", "limit": "1"}
+    owner_id = _owner_scope()
+    if owner_id:
+        query["owner_id"] = f"eq.{owner_id}"
+    rows = _request("GET", "nexora_projects", query=query)
     if not rows:
         return None
     data = rows[0].get("project_data")
@@ -81,9 +94,11 @@ def get_project(project_id):
 
 
 def list_projects():
-    rows = _request("GET", "nexora_projects", query={
-        "select": "project_data", "order": "updated_at.desc",
-    })
+    query = {"select": "project_data", "order": "updated_at.desc"}
+    owner_id = _owner_scope()
+    if owner_id:
+        query["owner_id"] = f"eq.{owner_id}"
+    rows = _request("GET", "nexora_projects", query=query)
     return [row["project_data"] for row in (rows or [])
             if isinstance(row.get("project_data"), dict)]
 
@@ -92,7 +107,8 @@ def save_project(project):
     project_id = str(project.get("id", ""))
     if not project_id:
         raise PersistenceError("Project ID is required for cloud persistence.")
-    _request("POST", "nexora_projects", payload={
+    owner_id = _owner_scope()
+    payload = {
         "id": project_id,
         "title": str(project.get("title", "Untitled"))[:100],
         "idea": str(project.get("idea", ""))[:3000],
@@ -100,7 +116,11 @@ def save_project(project):
         "status": str(project.get("status", "draft"))[:40],
         "project_data": project,
         "updated_at": datetime.now(timezone.utc).isoformat(),
-    }, query={"on_conflict": "id"})
+    }
+    if owner_id:
+        payload["owner_id"] = owner_id
+        project["owner_id"] = owner_id
+    _request("POST", "nexora_projects", payload=payload, query={"on_conflict": "id"})
 
 
 def delete_project(project_id):

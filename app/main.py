@@ -137,6 +137,13 @@ async def enforce_api_auth(request: Request, call_next):
             content={"detail": "Too many requests. Please wait before trying again."}
         )
     auth_mode = os.environ.get("NEXORA_AUTH_MODE", "shared_token").strip().lower()
+    origin = request.headers.get("origin")
+    if auth_mode == "supabase" and request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and origin:
+        parsed_origin = urlparse(origin)
+        expected_host = request.headers.get("host", "").lower()
+        expected_scheme = "https" if COOKIE_SECURE else request.url.scheme
+        if parsed_origin.netloc.lower() != expected_host or parsed_origin.scheme.lower() != expected_scheme:
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin request rejected."})
     public_auth_paths = {
         "/auth/session", "/auth/signup", "/auth/login",
         "/auth/logout", "/auth/refresh", "/auth/recover", "/auth/password", "/auth/config"

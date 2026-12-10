@@ -44,13 +44,27 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
 <main>
  <section class="panel" id="authPanel">
   <h2>ကိုယ်ပိုင် Studio ဝင်ရောက်ရန်</h2>
-  <p class="muted">ကိုယ်ပိုင် Studio access token ဖြင့် ဝင်ပါ။ Token ကို browser storage ထဲတွင် မသိမ်းဆည်းပါ။</p>
-  <form id="authForm">
-   <label>Studio Access Token</label>
-   <input id="authToken" type="password" minlength="32" maxlength="512" autocomplete="current-password" placeholder="Paste your server access token">
-   <button type="submit">Studio ဖွင့်ရန်</button>
-   <button type="button" class="secondary" id="signOutButton">ထွက်ရန်</button>
-  </form>
+  <div id="sharedAuth">
+   <p class="muted">Private preview access token ဖြင့် ဝင်ပါ။ Token ကို browser storage ထဲတွင် မသိမ်းဆည်းပါ။</p>
+   <form id="authForm">
+    <label>Studio Access Token</label>
+    <input id="authToken" type="password" minlength="32" maxlength="512" autocomplete="current-password" placeholder="Paste your server access token">
+    <button type="submit">Studio ဖွင့်ရန်</button>
+   </form>
+  </div>
+  <div id="accountAuth" hidden>
+   <p class="muted">Supabase Auth ဖြင့် ကိုယ်ပိုင်အကောင့်ဖွင့်ပါ။ Password ကို NEXORA က သိမ်းမထားပါ။</p>
+   <form id="accountForm">
+    <label>Email</label>
+    <input id="accountEmail" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
+    <label>Password · အနည်းဆုံး 12 လုံး</label>
+    <input id="accountPassword" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+    <button type="submit">အကောင့်ဝင်ရန်</button>
+    <button type="button" class="secondary" id="registerButton">အကောင့်အသစ်ဖွင့်ရန်</button>
+    <button type="button" class="secondary" id="recoverButton">Password ပြန်သတ်မှတ်ရန်</button>
+   </form>
+  </div>
+  <button type="button" class="secondary" id="signOutButton">ထွက်ရန်</button>
   <div id="authMessage" class="muted" role="status"></div>
  </section>
  <h1>NEXORA — ရုပ်ရှင်ဖန်တီးရေး Studio</h1>
@@ -215,26 +229,31 @@ const $ = id => document.getElementById(id);
 let activeProjectId = null;
 let activeProjectLanguage = 'und';
 let activeGenerationJob = null;
-// Keep the access token only in this page's memory as a fallback for browsers
-// that accept the login response but do not persist/send the HttpOnly cookie.
+// Shared-token fallback is held in memory only. Account sessions use HttpOnly cookies.
 let sessionToken = '';
+let sessionActive = false;
+let accountMode = false;
 
 async function api(path, options={}) {
  const headers = new Headers(options.headers || {});
  if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
- const response = await fetch(path, {...options, headers, credentials:"same-origin"});
+ let response = await fetch(path, {...options, headers, credentials:"same-origin"});
+ if (response.status === 401 && accountMode && path !== '/auth/refresh') {
+  const refreshed = await fetch('/auth/refresh', {method:'POST', credentials:'same-origin'});
+  if (refreshed.ok) response = await fetch(path, {...options, headers, credentials:'same-origin'});
+ }
  if (!response.ok) throw new Error(await response.text());
- return response.json();
+ return response.status === 204 ? {} : response.json();
 }
-
 
 $('authForm').addEventListener('submit', async e => {
  e.preventDefault();
  const token = $('authToken').value.trim();
- $('authMessage').textContent = 'Checking access token...';
+ $('authMessage').textContent = 'Checking preview access...';
  try {
   await api('/auth/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({token})});
   sessionToken = token;
+  sessionActive = true;
   document.body.classList.add('authenticated');
   $('authToken').value = '';
   $('authMessage').textContent = 'Studio unlocked for this browser session.';
@@ -243,9 +262,56 @@ $('authForm').addEventListener('submit', async e => {
   $('authMessage').textContent = 'Access denied: ' + error.message;
  }
 });
+
+$('accountForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ $('authMessage').textContent = 'Signing in securely...';
+ try {
+  const result = await api('/auth/login', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value, password:$('accountPassword').value})});
+  sessionActive = true;
+  $('accountPassword').value = '';
+  document.body.classList.add('authenticated');
+  $('authMessage').textContent = 'အကောင့်ဝင်ရောက်ပြီးပါပြီ။';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'ဝင်ရောက်၍မရပါ။ ' + error.message;
+ }
+});
+
+$('registerButton').addEventListener('click', async () => {
+ $('authMessage').textContent = 'Creating your account...';
+ try {
+  const result = await api('/auth/register', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value, password:$('accountPassword').value})});
+  $('accountPassword').value = '';
+  if (result.status === 'authenticated') {
+   sessionActive = true;
+   document.body.classList.add('authenticated');
+   $('authMessage').textContent = 'အကောင့်ဖွင့်ပြီးပါပြီ။';
+   await load();
+  } else {
+   $('authMessage').textContent = 'အီးမေးလ်အတည်ပြုပြီးမှ ဝင်ရောက်နိုင်ပါမယ်။';
+  }
+ } catch (error) {
+  $('authMessage').textContent = 'အကောင့်ဖွင့်၍မရပါ။ ' + error.message;
+ }
+});
+
+$('recoverButton').addEventListener('click', async () => {
+ $('authMessage').textContent = 'Password recovery request sending...';
+ try {
+  const result = await api('/auth/recover', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:$('accountEmail').value})});
+  $('authMessage').textContent = 'အကောင့်ရှိပါက Password ပြန်သတ်မှတ်ရန် အီးမေးလ်ပို့ပေးပါမယ်။';
+ } catch (error) {
+  $('authMessage').textContent = 'Request မအောင်မြင်ပါ။ ' + error.message;
+ }
+});
 $('signOutButton').addEventListener('click', async () => {
  try { await api('/auth/session', {method:'DELETE'}); } catch (_) {}
  sessionToken = '';
+ sessionActive = false;
  document.body.classList.remove('authenticated');
  $('authMessage').textContent = 'Signed out. Studio is locked.';
  $('details').hidden = true;
@@ -253,9 +319,9 @@ $('signOutButton').addEventListener('click', async () => {
 });
 
 async function load() {
- if (!sessionToken) {
+ if (!sessionToken && !sessionActive) {
   $('status').textContent = '● AUTHENTICATION REQUIRED';
-  $('projects').textContent = 'Studio access token ဖြင့် ဝင်ရောက်ပါ။';
+  $('projects').textContent = 'Studio အကောင့်ဖြင့် ဝင်ရောက်ပါ။';
   ['image','video','voice','music'].forEach(name => {
    const node = $('provider_' + name);
    if (node) node.textContent = 'Sign in to check provider status';
@@ -833,7 +899,28 @@ async function runAgentWorkflow() {
  }
 }
 
-load();
+async function initializeAuthentication() {
+ try {
+  const response = await fetch('/auth/config', {credentials:'same-origin', cache:'no-store'});
+  const config = await response.json();
+  accountMode = config.mode === 'account';
+  $('sharedAuth').hidden = accountMode;
+  $('accountAuth').hidden = !accountMode;
+  if (accountMode) {
+   try {
+    await api('/auth/me');
+    sessionActive = true;
+    document.body.classList.add('authenticated');
+   } catch (_) {
+    sessionActive = false;
+   }
+  }
+ } catch (_) {
+  $('authMessage').textContent = 'Authentication configuration unavailable.';
+ }
+ await load();
+}
+initializeAuthentication();
 </script>
 
 <script>

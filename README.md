@@ -53,7 +53,7 @@ Open `http://127.0.0.1:8000/studio`.
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.
 - `GET /projects/{project_id}/workflow` returns the latest saved report.
 
-The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. AI image/video/voice/music generation requires configured media providers. A guarded fal queue adapter is code-integrated for all four capabilities, but remains disabled by default and has not been live-validated without provider credentials. No paid API is called automatically.
+The workflow distinguishes completed local checks from capabilities that still need providers. The local Script Agent can format existing scene purpose/visual text into an editable narration draft and timed SRT subtitles. It does not perform AI copywriting or translation. A guarded fal queue adapter is code-integrated for Image, Video, Voice, and Music. The provider registry advertises only fal because that is the adapter the generation routes actually call. The Studio readiness check and server endpoint both fail closed unless the selected capability is configured, both deployment switches are enabled, and the user explicitly confirms each request. No live generation has been validated because the preview has no configured FAL_KEY; no paid request is sent automatically.
 
 ## Script and subtitle API
 - `POST /projects/{project_id}/script/generate` creates a draft from existing scene metadata.
@@ -91,9 +91,9 @@ Keep API keys in environment variables or a local `.env` file. Never commit secr
 
 ## External provider configuration
 
-External generation is disabled by default. Copy `.env.example` to a local `.env` file, select only supported providers, and keep credentials in environment variables or deployment secrets. Set `NEXORA_ENABLE_EXTERNAL_PROVIDERS=true` only after reviewing provider pricing and limits.
+External generation is disabled by default. Copy `.env.example` to a local `.env` file and keep `FAL_KEY` only in a server-side environment or deployment secret store. The example keeps both `NEXORA_ENABLE_EXTERNAL_PROVIDERS=false` and `NEXORA_ALLOW_PAID_GENERATION=false`. Do not enable paid generation without review and approval by the responsible adult account owner.
 
-The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works; model-specific generation adapters and end-to-end provider tests are still required.
+The `GET /providers` endpoint and Dashboard show whether a capability is disabled, missing configuration, invalidly selected, or configured but not tested. The registry never returns API keys and never sends generation requests. A `configured_not_tested` status is not a claim that generation works. The server verifies the same readiness contract again before submission; fal queue lifecycle responses are validated and failed completed jobs remain visible as failures. CI uses mocked queue responses and never calls fal.
 
 ## Audio track API
 - `POST /projects/{project_id}/audio/voiceover` uploads a voiceover track.
@@ -179,10 +179,10 @@ python scripts/termux_release_acceptance.py
 
 ## Official production release gate (2026-12-10)
 
-The currently deployed Render service is a **preview**, not an official production release. The latest deployment and GitHub CI succeeded, and the hosted Supabase storage smoke test previously completed its temporary upload/download/cache/cleanup round trip. These checks do not establish production readiness.
+The currently deployed Render service is a **preview**, not an official production release. The previous preview deployment and storage smoke test are evidence only for those earlier code revisions; the provider-readiness branch is not deployed. A green branch CI run does not establish live provider readiness or production readiness.
 
 ### Verified in the current preview
-- GitHub CI for the latest provider integration commit completed successfully.
+- Provider integration readiness is being corrected on `feature/provider-integration-readiness-fix`; verify its latest CI run before treating this branch as validated.
 - Render deployment `dep-dcd79hjm8hqs73e2ehrg` is `live`.
 - The service is on Render's Free plan and its configured branch is `feature/scene-image-upload`.
 - Supabase reports all four NEXORA tables with RLS enabled. They intentionally have no client policies because the app uses a server-only secret key; do not add public or broad authenticated policies without implementing per-user ownership and authorization.

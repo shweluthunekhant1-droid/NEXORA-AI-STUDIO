@@ -47,6 +47,16 @@ def _resolve_font(language="en"):
     )
 
 
+def _subtitle_drawtext_filter(font, subtitle_file):
+    """Build an FFmpeg subtitle overlay using a UTF-8 text file."""
+    return (
+        f",drawtext=fontfile={font}:textfile={subtitle_file}:"
+        "expansion=none:fontcolor=white:fontsize=30:"
+        "line_spacing=8:x=(w-text_w)/2:y=h-text_h-64:"
+        "box=1:boxcolor=black@0.78:boxborderw=16"
+    )
+
+
 def _track_volume(track_name, has_voiceover):
     if track_name == "voiceover":
         return "1.0"
@@ -150,12 +160,7 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
             "box=1:boxcolor=black@0.45:boxborderw=32"
         )
         if burn_subtitles:
-            vf += (
-                f",drawtext=fontfile={font}:textfile={subtitle_file}:"
-                "expansion=none:fontcolor=white:fontsize=30:"
-                "line_spacing=8:x=(w-text_w)/2:y=h-text_h-64:"
-                "box=1:boxcolor=black@0.78:boxborderw=16"
-            )
+            vf += _subtitle_drawtext_filter(font, subtitle_file)
         vf += (
             f",fade=t=in:st=0:d={fade_duration},"
             f"fade=t=out:st={fade_out_start}:d={fade_duration}"

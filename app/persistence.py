@@ -104,6 +104,17 @@ def list_projects():
     return [row["project_data"] for row in (rows or [])
             if isinstance(row.get("project_data"), dict)]
 
+def project_id_exists(project_id):
+    """Check global ID occupancy without returning another owner's project data.
+
+    Used only by the administrator-only restore flow before writing shared
+    object-storage paths, where an owner-scoped lookup is not sufficient.
+    """
+    rows = _request("GET", "nexora_projects", query={
+        "id": f"eq.{project_id}", "select": "id", "limit": "1",
+    })
+    return bool(rows)
+
 
 def save_project(project):
     project_id = str(project.get("id", ""))

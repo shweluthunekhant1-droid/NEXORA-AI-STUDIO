@@ -50,6 +50,29 @@ class SupabasePersistenceTests(unittest.TestCase):
         self.assertEqual(json.loads(request.data.decode())["project_data"]["title"], "Test")
 
     @patch("app.persistence.urlopen")
+    def test_account_mode_filters_project_reads_by_owner(self, mocked):
+        import uuid
+        from app import identity
+        owner_id = str(uuid.uuid4())
+        project_id = str(uuid.uuid4())
+        token = identity.set_current_user(owner_id)
+        mocked.return_value = FakeResponse(json.dumps([
+            {"project_data": {"id": project_id, "owner_id": owner_id, "title": "Owned"}}
+        ]).encode())
+        try:
+            result = persistence.get_project(project_id)
+        finally:
+            identity.reset_current_user(token)
+        self.assertEqual(result["owner_id"], owner_id)
+        request = mocked.call_args.args[0]
+        self.assertIn("owner_id=eq.", request.full_url)
+
+    def test_account_mode_fails_closed_without_request_owner(self):
+        with patch.dict(os.environ, {"NEXORA_AUTH_MODE": "supabase"}):
+            with self.assertRaises(persistence.PersistenceError):
+                persistence.list_projects()
+
+    @patch("app.persistence.urlopen")
     def test_get_project_returns_json_project(self, mocked):
         mocked.return_value = FakeResponse(json.dumps([
             {"project_data": {"id": "project-1", "title": "Cloud"}}

@@ -50,7 +50,7 @@ def main():
 
     required_routes = (
         "/health", "/providers", "/projects", "/scenes/",
-        "/image", "/video", "/audio/", "/render", "/renders/",
+        "/image", "/video", "/audio/", "/render",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:

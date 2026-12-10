@@ -14,6 +14,7 @@ class ProviderGenerationReadinessTests(unittest.TestCase):
             "NEXORA_ALLOW_PAID_GENERATION": "true",
             "NEXORA_IMAGE_PROVIDER": "openai",
             "FAL_KEY": "test-secret",
+            "NEXORA_API_TOKEN": "test-token-that-is-at-least-32-characters-long",
         }
         with (
             patch.dict("os.environ", env, clear=True),
@@ -25,6 +26,7 @@ class ProviderGenerationReadinessTests(unittest.TestCase):
         ):
             response = client.post(
                 "/projects/00000000-0000-0000-0000-000000000001/generation/image",
+                headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters-long"},
                 json={"prompt": "test image", "confirm_paid_generation": True},
             )
         self.assertEqual(response.status_code, 409, response.text)

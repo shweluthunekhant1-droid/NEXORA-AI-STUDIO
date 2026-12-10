@@ -41,6 +41,27 @@ def _object_url(base, bucket, project_id, filename):
     )
 
 
+def health_check():
+    """Verify access to the configured private bucket without writing an object."""
+    base, key, bucket = _config()
+    request = Request(
+        f"{base}/storage/v1/bucket/{quote(bucket, safe='')}",
+        headers={
+            "apikey": key,
+            **({"Authorization": "Bearer " + key} if not key.startswith("sb_secret_") else {}),
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            response.read(4096)
+    except HTTPError as exc:
+        raise StorageError(f"Private bucket health check failed (HTTP {exc.code}).") from None
+    except (URLError, TimeoutError, OSError):
+        raise StorageError("Private media storage is temporarily unreachable.") from None
+    return True
+
+
 def upload_object(project_id, filename, data, content_type):
     if not persistence.supabase_enabled():
         return None

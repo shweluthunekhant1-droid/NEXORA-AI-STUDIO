@@ -1,14 +1,14 @@
 # Connect NEXORA AI STUDIO to ChatGPT
 
-This integration lets a **private ChatGPT custom GPT call the NEXORA Studio API**. It does not add OpenAI API billing to NEXORA and does not make NEXORA itself an AI model. ChatGPT supplies the reasoning and writing; NEXORA stores projects, scene plans, uploaded media, and renders MP4 files with FFmpeg.
+This integration lets a **private ChatGPT custom GPT call the NEXORA Studio API**. The Render service is currently a Free preview deployment; it is not an approved production release. It does not add OpenAI API billing to NEXORA and does not make NEXORA itself an AI model. ChatGPT supplies the reasoning and writing; NEXORA stores projects, scene plans, uploaded media, and renders MP4 files with FFmpeg.
 
 ## Current endpoint
 
-`https://nexora-ai-studio-preview-lfm4.onrender.com`
+`https://nexora-ai-studio.onrender.com`
 
 OpenAPI schema:
 
-`https://nexora-ai-studio-preview-lfm4.onrender.com/openapi-chatgpt.yaml`
+`https://nexora-ai-studio.onrender.com/openapi-chatgpt.yaml`
 
 ## Configure a private GPT Action
 

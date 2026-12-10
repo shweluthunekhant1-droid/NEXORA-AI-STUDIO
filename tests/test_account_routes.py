@@ -26,6 +26,15 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         self.client.close()
         self.env.stop()
 
+    @patch("app.main.identity.sign_up", return_value={"user_id": "new-user", "session": None})
+    def test_registration_is_public_before_sign_in(self, sign_up):
+        response = self.client.post("/auth/register", json={
+            "email": "new@example.com", "password": "a-long-password-123"
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"status": "verification_required"})
+        sign_up.assert_called_once_with("new@example.com", "a-long-password-123")
+
     @patch("app.main.identity.sign_in")
     def test_login_sets_httponly_access_and_refresh_cookies(self, sign_in):
         sign_in.return_value = {

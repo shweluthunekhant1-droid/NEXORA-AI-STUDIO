@@ -1,6 +1,6 @@
 # Live Supabase Account-Mode Preflight — 2026-12-10
 
-This is a read-only audit snapshot of Supabase project `NEXORA-AI-STUDIO` (`mkttlxkvyealrncsyhuh`). No database schema, Auth settings, Storage objects, Render environment variables, or deployments were changed during this audit.
+This document records the read-only preflight and the subsequent approved additive owner-column migration on Supabase project `NEXORA-AI-STUDIO` (`mkttlxkvyealrncsyhuh`). The migration added only a nullable ownership column, foreign key, index, and column comment; it did not modify or delete project rows.
 
 ## Observed state
 
@@ -10,23 +10,24 @@ This is a read-only audit snapshot of Supabase project `NEXORA-AI-STUDIO` (`mktt
 - Verified table privileges: `anon` and `authenticated` have no SELECT or INSERT privileges on these four tables; `service_role` has SELECT. The backend must continue to keep its secret key server-side.
 - Private bucket `nexora-private`: `public=false`; zero objects; configured 50 MiB object limit and MIME allowlist.
 - Auth users: zero.
-- `public.nexora_projects.owner_id`: not present.
-- Supabase migration history returned no applied migrations.
+- `public.nexora_projects.owner_id`: present as nullable UUID, with FK to `auth.users(id)` and owner/update index.
+- Applied migration: `20261210105055 add_nexora_project_owner`.
+- Post-migration verification confirmed the column, foreign key, and index; all four NEXORA application tables still contain zero rows.
 - The Supabase security advisor reports four informational `RLS Enabled No Policy` findings. They are expected under the current design and must not be “fixed” by adding broad client policies.
 
 ## What this means
 
-The current live Supabase project is not yet ready for NEXORA account mode. In particular, the application branch expects an `owner_id` column, but the live database does not have it. Keep Render in its existing shared-token preview mode. Do not set `NEXORA_AUTH_MODE=supabase` or advertise account registration until the owner migration and end-to-end account checks are completed.
+The live Supabase project now has the additive `owner_id` schema required by the account-mode branch. It is still not ready for account mode: Render remains in shared-token preview mode, Supabase server-secret configuration and Auth email settings are not verified, and two-account end-to-end tests remain outstanding. Do not set `NEXORA_AUTH_MODE=supabase` or advertise account registration until those checks pass.
 
 The additive owner migration in `supabase/migrations/20261210_add_nexora_project_owner.sql` adds a nullable foreign key to `auth.users(id)` and an index. CI has verified its behavior against ephemeral PostgreSQL, including idempotency and preservation of legacy NULL ownership. This is not equivalent to a live Supabase migration test.
 
 ## Safe next sequence
 
-1. Review and explicitly approve applying the additive owner migration to this Supabase project. The current audit found zero Auth users and zero NEXORA rows, but this does not replace approval for a live schema change.
-2. Apply the migration and verify `owner_id`, the FK, and the index with read-only SQL.
-3. Configure Auth email confirmation and an HTTPS redirect allowlist; test real email delivery.
-4. Use two separate test accounts and browser profiles to verify registration, login, refresh, recovery, logout, and cross-account isolation.
-5. Only after those checks, review Render environment changes. Do not expose the Supabase secret key in the browser or repository.
+1. Configure Supabase Auth email confirmation, SMTP delivery, and an HTTPS redirect allowlist; test real email delivery.
+2. Configure Render with the Supabase URL, publishable key, and server-only secret key without exposing secrets in Git or browser code.
+3. Use two separate test accounts and browser profiles to verify registration, login, refresh, recovery, logout, and cross-account isolation.
+4. Only after those checks, enable `NEXORA_AUTH_MODE=supabase` and `NEXORA_STORAGE_BACKEND=supabase` in a controlled deployment.
+5. Verify persistent project metadata and private media upload/download, then complete Android browser acceptance.
 
 ## Audit evidence
 
@@ -36,4 +37,4 @@ The additive owner migration in `supabase/migrations/20261210_add_nexora_project
 - Auth user count and `owner_id` presence: read-only SQL query.
 - CI migration verification: GitHub Actions run `48526853609` (ephemeral PostgreSQL only).
 
-No secrets, user identifiers, or authentication tokens are recorded in this document.
+No secrets, user identifiers, or authentication tokens are recorded in this document. The owner migration was applied after the initial read-only audit and verified through Supabase schema metadata and migration history.

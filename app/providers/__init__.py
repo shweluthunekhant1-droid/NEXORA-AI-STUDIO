@@ -19,16 +19,21 @@ CAPABILITIES = {
 
 
 def provider_status():
-    enabled = os.getenv("NEXORA_ENABLE_EXTERNAL_PROVIDERS", "false").strip().lower() in {
+    provider_switch_enabled = os.getenv("NEXORA_ENABLE_EXTERNAL_PROVIDERS", "false").strip().lower() in {
         "1", "true", "yes", "on"
     }
+    paid_generation_allowed = os.getenv("NEXORA_ALLOW_PAID_GENERATION", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    enabled = provider_switch_enabled and paid_generation_allowed
     result = {
         "external_generation_enabled": enabled,
         "capabilities": {},
         "security": {
             "credentials_returned": False,
             "automatic_paid_requests": False,
-            "paid_generation_allowed": os.getenv("NEXORA_ALLOW_PAID_GENERATION", "false").strip().lower() in {"1", "true", "yes", "on"},
+            "provider_switch_enabled": provider_switch_enabled,
+            "paid_generation_allowed": paid_generation_allowed,
             "per_request_confirmation_required": True,
         },
     }

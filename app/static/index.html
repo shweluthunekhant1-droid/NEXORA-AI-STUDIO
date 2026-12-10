@@ -64,6 +64,11 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
     <button type="button" class="secondary" id="recoverButton">Password ပြန်သတ်မှတ်ရန်</button>
    </form>
   </div>
+  <form id="passwordResetForm" hidden>
+   <label>Password အသစ် · အနည်းဆုံး 12 လုံး</label>
+   <input id="resetPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+   <button type="submit">Password အသစ်သတ်မှတ်ရန်</button>
+  </form>
   <button type="button" class="secondary" id="signOutButton">ထွက်ရန်</button>
   <div id="authMessage" class="muted" role="status"></div>
  </section>
@@ -306,6 +311,30 @@ $('recoverButton').addEventListener('click', async () => {
   $('authMessage').textContent = 'အကောင့်ရှိပါက Password ပြန်သတ်မှတ်ရန် အီးမေးလ်ပို့ပေးပါမယ်။';
  } catch (error) {
   $('authMessage').textContent = 'Request မအောင်မြင်ပါ။ ' + error.message;
+ }
+});
+$('passwordResetForm').addEventListener('submit', async e => {
+ e.preventDefault();
+ const fragment = new URLSearchParams(window.location.hash.slice(1));
+ const accessToken = fragment.get('access_token') || '';
+ const refreshToken = fragment.get('refresh_token') || '';
+ if (fragment.get('type') !== 'recovery' || !accessToken || !refreshToken) {
+  $('authMessage').textContent = 'Recovery link မမှန်ကန်ပါ သို့မဟုတ် သက်တမ်းကုန်နေပါပြီ။';
+  return;
+ }
+ $('authMessage').textContent = 'Password အသစ်ကို လုံခြုံစွာ သိမ်းဆည်းနေသည်...';
+ try {
+  await api('/auth/password', {method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({access_token:accessToken, refresh_token:refreshToken, password:$('resetPassword').value})});
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  $('resetPassword').value = '';
+  $('passwordResetForm').hidden = true;
+  sessionActive = true;
+  document.body.classList.add('authenticated');
+  $('authMessage').textContent = 'Password အသစ်သတ်မှတ်ပြီးပါပြီ။';
+  await load();
+ } catch (error) {
+  $('authMessage').textContent = 'Password ပြောင်းလဲ၍မရပါ။ Recovery link သက်တမ်းကုန်ပါက အသစ်တောင်းပါ။';
  }
 });
 $('signOutButton').addEventListener('click', async () => {
@@ -907,6 +936,12 @@ async function initializeAuthentication() {
   $('sharedAuth').hidden = accountMode;
   $('accountAuth').hidden = !accountMode;
   if (accountMode) {
+   const recovery = new URLSearchParams(window.location.hash.slice(1));
+   if (recovery.get('type') === 'recovery' && recovery.get('access_token') && recovery.get('refresh_token')) {
+    $('accountAuth').hidden = true;
+    $('passwordResetForm').hidden = false;
+    $('authMessage').textContent = 'Recovery link အတည်ပြုပြီးပါပြီ။ Password အသစ်ထည့်ပါ။';
+   }
    try {
     await api('/auth/me');
     sessionActive = true;

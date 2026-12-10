@@ -18,6 +18,11 @@ class SafetyLimitTests(unittest.TestCase):
         self.assertTrue(main._allow_request(key, 2, now=161.0))
         main.RATE_WINDOWS.pop(key, None)
 
+    def test_rate_limit_buckets_separate_auth_upload_and_api(self):
+        self.assertEqual(main._rate_limit_for_path("/auth/session"), (10, "auth"))
+        self.assertEqual(main._rate_limit_for_path("/projects/id/scenes/1/video"), (8, "upload"))
+        self.assertEqual(main._rate_limit_for_path("/projects"), (120, "api"))
+
     def test_project_quota_accepts_within_limit(self):
         project_id = "12345678-1234-5678-1234-567812345678"
         with tempfile.TemporaryDirectory() as temp:

@@ -47,3 +47,22 @@ You are NEXORA Studio Assistant. Speak Burmese by default. Help the user plan a 
 - Keep the GPT private; do not publish a GPT configured with this shared token.
 - Never put `NEXORA_API_TOKEN`, Supabase secret keys, or provider keys in the OpenAPI schema.
 - If the token is exposed, rotate it in Render and update the private GPT Action authentication.
+
+## Optional fal generation integration
+
+The server includes an opt-in fal queue adapter for image, image-to-video, voice, and music generation. It uses server-side requests; the fal key is never sent to the browser or returned by the API.
+
+To activate it, an administrator must deliberately configure all of these Render environment variables:
+
+- `FAL_KEY`: the fal account API key.
+- `NEXORA_REQUIRE_AUTH=true` and a strong `NEXORA_API_TOKEN` (at least 32 characters).
+- `NEXORA_ENABLE_EXTERNAL_PROVIDERS=true`.
+- `NEXORA_ALLOW_PAID_GENERATION=true`.
+
+Optional model overrides are `NEXORA_FAL_IMAGE_MODEL`, `NEXORA_FAL_VIDEO_MODEL`, `NEXORA_FAL_VOICE_MODEL`, and `NEXORA_FAL_MUSIC_MODEL`. Defaults are `fal-ai/flux/schnell`, `fal-ai/wan-25-preview/image-to-video`, `fal-ai/gemini-tts`, and `cassetteai/music-generator`.
+
+Each generation request must also send `confirm_paid_generation: true`. This is a paid external service and may incur charges according to the provider's current pricing; the server does not estimate or guarantee a price. Keep the switches off until an administrator has reviewed the provider account, pricing, limits, and billing controls. No generation is automatically submitted by a health check or provider-status request.
+
+Use `startProviderGeneration` with capability `image`, `video`, `voice`, or `music`, then poll `getProviderGeneration` with the returned request ID. Video currently uses image-to-video and therefore requires a publicly accessible HTTPS `image_url`. Completed output is downloaded from an approved fal media host and copied into the project's private storage when it fits the Studio size limits. The provider queue is asynchronous.
+
+The adapter is code-integrated but not live-validated until a valid provider key is configured and a deliberate test generation is run. Render preview deployments keep the provider switches off by default.

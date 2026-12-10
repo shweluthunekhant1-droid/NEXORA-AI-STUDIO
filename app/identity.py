@@ -124,7 +124,7 @@ def request_password_reset(email):
         raise IdentityError("Enter a valid email address.")
     redirect_to = os.environ.get(
         "NEXORA_AUTH_REDIRECT_URL",
-        "https://nexora-ai-studio-preview-lfm4.onrender.com/studio"
+        "https://nexora-ai-studio.onrender.com/studio"
     ).strip()
     if not redirect_to.startswith("https://"):
         raise IdentityError("Password recovery redirect must use HTTPS.")

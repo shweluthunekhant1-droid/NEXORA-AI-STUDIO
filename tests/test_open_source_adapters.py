@@ -43,7 +43,8 @@ class OpenSourceAdapterTests(unittest.TestCase):
         env = {"NEXORA_OLLAMA_BASE_URL": "https://ollama.example", "NEXORA_OLLAMA_MODEL": "qwen2.5:3b"}
         with patch.dict(os.environ, env, clear=True):
             engine = open_source_engine_status()["capabilities"]["script"]["engines"][0]
-        self.assertEqual(engine["status"], "configured_not_tested")
+        self.assertEqual(engine["status"], "endpoint_configured_not_tested")
+        self.assertTrue(engine["configuration_complete"])
         self.assertTrue(engine["endpoint_configured"])
 
 

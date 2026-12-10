@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 
@@ -184,3 +184,182 @@ async def get_ace_music_status(task_id: str) -> dict:
     if status in (2, "2", "failed", "error"):
         return {"status": "failed"}
     return {"status": "processing"}
+
+
+def _ace_audio_path(file_url: str) -> str:
+    """Accept only the ACE-Step relative audio route; never follow a result URL host."""
+    parsed = urlparse(str(file_url))
+    query = parse_qs(parsed.query, strict_parsing=True)
+    audio_paths = query.get("path", [])
+    if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
+        raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
+    audio_path = audio_paths[0]
+    if (not audio_path.startswith("/") or "\\\\" in audio_path
+            or any(part in {".", ".."} for part in audio_path.split("/"))):
+        raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
+    return audio_path
+
+
+async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
+    """Retrieve the completed ACE-Step audio using only its fixed local API route."""
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(task_id)):
+        raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
+    base = _base_url("NEXORA_MUSIC_BASE_URL")
+    try:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+            response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
+            response.raise_for_status()
+            payload = response.json()
+            records = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(records, list) or not records or not isinstance(records[0], dict):
+                return None
+            record = records[0]
+            if record.get("status") in (0, "0"):
+                return None
+            if record.get("status") in (2, "2"):
+                raise OpenSourceAdapterError("ACE-Step music generation failed.")
+            raw_result = record.get("result")
+            try:
+                result_items = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
+            except ValueError as exc:
+                raise OpenSourceAdapterError("ACE-Step returned invalid result metadata.") from exc
+            if not isinstance(result_items, list) or not result_items or not isinstance(result_items[0], dict):
+                return None
+            audio_path = _ace_audio_path(result_items[0].get("file") or "")
+            audio_response = await client.get(f"{base}/v1/audio", params={"path": audio_path})
+            audio_response.raise_for_status()
+            data = audio_response.content
+    except OpenSourceAdapterError:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise OpenSourceAdapterError("Could not retrieve the completed ACE-Step audio.") from exc
+    if not data or len(data) > 25 * 1024 * 1024:
+        raise OpenSourceAdapterError("Generated music is empty or exceeds the 25 MB limit.")
+    if data.startswith(b"ID3") or (len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+        return "mp3", data
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "wav", data
+    if data.startswith(b"OggS"):
+        return "ogg", data
+    if data.startswith(b"fLaC"):
+        return "flac", data
+    if len(data) >= 8 and data[4:8] == b"ftyp":
+        return "m4a", data
+    raise OpenSourceAdapterError("ACE-Step output is not a supported audio format.")
+
+
+async def check_wan_worker() -> dict:
+    """Probe GPU, workflow nodes, and configured model files without queueing generation."""
+    base = _base_url("NEXORA_WAN_BASE_URL")
+    workflow = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+            stats_response = await client.get(f"{base}/system_stats")
+            stats_response.raise_for_status()
+            queue_response = await client.get(f"{base}/queue")
+            queue_response.raise_for_status()
+            info_response = await client.get(f"{base}/object_info")
+            info_response.raise_for_status()
+            if len(info_response.content) > 50 * 1024 * 1024:
+                raise OpenSourceAdapterError("ComfyUI object catalogue exceeds the 50 MB safety limit.")
+            stats, queue, object_info = stats_response.json(), queue_response.json(), info_response.json()
+    except OpenSourceAdapterError:
+        raise
+    except (httpx.HTTPError, ValueError) as exc:
+        raise OpenSourceAdapterError("Wan worker preflight failed. Check the private ComfyUI endpoint and API.") from exc
+    if not isinstance(stats, dict) or not isinstance(queue, dict) or not isinstance(object_info, dict):
+        raise OpenSourceAdapterError("Wan worker returned an invalid preflight response.")
+    devices = stats.get("devices")
+    running, pending = queue.get("queue_running", []), queue.get("queue_pending", [])
+    if not isinstance(devices, list) or not isinstance(running, list) or not isinstance(pending, list):
+        raise OpenSourceAdapterError("Wan worker returned an incomplete system or queue status.")
+
+    gpu_devices, total_vram = [], 0
+    for device in devices:
+        if not isinstance(device, dict):
+            continue
+        try:
+            vram = max(0, int(device.get("vram_total", 0) or 0))
+        except (TypeError, ValueError):
+            vram = 0
+        if vram > 0 or str(device.get("type", "")).lower() in {"cuda", "rocm", "mps"}:
+            gpu_devices.append(device)
+            total_vram += vram
+
+    missing_nodes = sorted({
+        str(node.get("class_type"))
+        for node in workflow.values()
+        if isinstance(node, dict) and str(node.get("class_type", "")) not in object_info
+    })
+    missing_models = []
+    unverified_models = []
+    model_checks = 0
+    model_input_names = {"ckpt_name", "unet_name", "vae_name", "clip_name", "model_name", "text_encoder", "lora_name"}
+    for node_id, node in workflow.items():
+        if not isinstance(node, dict):
+            continue
+        class_type = str(node.get("class_type", ""))
+        metadata = object_info.get(class_type)
+        if not isinstance(metadata, dict):
+            continue
+        input_groups = metadata.get("input") or {}
+        if not isinstance(input_groups, dict):
+            continue
+        configured_inputs = node.get("inputs") or {}
+        if not isinstance(configured_inputs, dict):
+            continue
+        for input_name in model_input_names:
+            selected = configured_inputs.get(input_name)
+            if not isinstance(selected, str) or not selected:
+                continue
+            model_checks += 1
+            choices = None
+            for group_name in ("required", "optional"):
+                group = input_groups.get(group_name) or {}
+                spec = group.get(input_name) if isinstance(group, dict) else None
+                if isinstance(spec, list) and spec and isinstance(spec[0], list):
+                    choices = spec[0]
+                    break
+            if isinstance(choices, list) and choices:
+                if selected not in choices:
+                    missing_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
+            else:
+                unverified_models.append({"node_id": str(node_id), "input": input_name, "selected": selected})
+
+    if model_checks == 0:
+        unverified_models.append({"reason": "workflow_has_no_recognized_model_loader"})
+    missing_models.sort(key=lambda item: (item["node_id"], item["input"]))
+    gpu_detected = bool(gpu_devices)
+    workflow_nodes_verified = not missing_nodes
+    model_selections_verified = not missing_models and not unverified_models
+    ready = gpu_detected and workflow_nodes_verified and model_selections_verified
+    if ready:
+        status = "preflight_passed"
+    elif not gpu_detected:
+        status = "worker_connected_no_gpu"
+    elif missing_nodes:
+        status = "worker_connected_missing_nodes"
+    elif missing_models:
+        status = "worker_connected_missing_models"
+    else:
+        status = "worker_connected_models_unverified"
+    return {
+        "status": status,
+        "worker_connected": True,
+        "workflow_valid": True,
+        "gpu_detected": gpu_detected,
+        "gpu_count": len(gpu_devices),
+        "vram_total_bytes": total_vram,
+        "queue_running": len(running),
+        "queue_pending": len(pending),
+        "workflow_nodes_verified": workflow_nodes_verified,
+        "missing_nodes": missing_nodes,
+        "model_selections_verified": model_selections_verified,
+        "missing_models": missing_models,
+        "unverified_models": unverified_models,
+        "model_checks": model_checks,
+        "model_weights_verified": False,
+        "video_generation_verified": False,
+        "generation_test_required": True,
+    }

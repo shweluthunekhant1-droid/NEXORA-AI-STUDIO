@@ -28,12 +28,12 @@ def open_source_engine_status() -> dict:
             endpoint_env, required_envs = CONFIG[engine["id"]]
             endpoint_configured = bool(os.getenv(endpoint_env, "").strip())
             workflow_configured = all(bool(os.getenv(name, "").strip()) for name in required_envs)
-            configured = endpoint_configured and workflow_configured
             items.append({
                 **engine,
-                "status": "configured_not_tested" if configured else "catalog_only",
+                "status": "endpoint_configured_not_tested" if endpoint_configured else "catalog_only",
                 "endpoint_configured": endpoint_configured,
                 "workflow_configured": workflow_configured,
+                "configuration_complete": endpoint_configured and workflow_configured,
             })
         capabilities[capability] = {
             "engines": items,
@@ -41,7 +41,8 @@ def open_source_engine_status() -> dict:
         }
     return {
         "mode": "open_source_self_hosted",
-        "execution_enabled": True,
+        "execution_enabled": False,
+        "adapter_routes_available": True,
         "paid_fallback_enabled": False,
         "provider_calls_made": False,
         "capabilities": capabilities,

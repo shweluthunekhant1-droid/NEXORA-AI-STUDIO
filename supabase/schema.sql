@@ -7,6 +7,7 @@
 
 create table if not exists public.nexora_projects (
   id uuid primary key default gen_random_uuid(),
+  owner_id uuid references auth.users(id) on delete cascade,
   title text not null check (char_length(title) between 1 and 100),
   idea text not null check (char_length(idea) between 1 and 3000),
   language text not null default 'en',
@@ -17,6 +18,8 @@ create table if not exists public.nexora_projects (
 );
 create index if not exists nexora_projects_updated_at_idx
   on public.nexora_projects (updated_at desc);
+create index if not exists nexora_projects_owner_updated_idx
+  on public.nexora_projects (owner_id, updated_at desc);
 
 create table if not exists public.nexora_assets (
   id uuid primary key default gen_random_uuid(),

@@ -70,7 +70,8 @@ From an Android phone, the owner can create a content project, prepare a script/
 - [ ] Off-host backup procedure and restore drill; verify actual restored projects and media.
 - [ ] Health checks, error logs without secrets, storage usage display and graceful failure UI.
 - [ ] Android browser acceptance test on the owner's phone and documented startup/login/export steps.
-- [ ] CI passes unit, integration, real-render, storage contract, migration and container build tests. A new API end-to-end test now covers project → agents → script/SRT → TikTok MP4 → download/ffprobe; CI result is pending.
+- [x] CI passes the current unit/integration suite, real-render API acceptance, and Docker container build on commit 30035951d584defa3debc4754f3fdc5db079d381 (GitHub Actions run 48480155135). The new API test covers project → agents → script/SRT → TikTok MP4 → download/ffprobe. Supabase live smoke tests and Android browser acceptance remain separate open gates.
+- [ ] Complete the physical Android browser acceptance in docs/ANDROID_ACCEPTANCE.md.
 
 
 ## Definition of done — Private v1
@@ -79,4 +80,4 @@ A clean install can be configured without editing source code; the owner can sig
 
 ## Current known truth
 
-The FastAPI app defaults to filesystem storage. Opt-in Supabase adapters now exist for project metadata and private image/video/audio upload/download, with render-time materialization and unit tests; live Supabase verification, deletion/cleanup, and cloud export synchronization remain outstanding. The existing agent workflow is a readiness/validation pipeline, not four autonomous AI agents. Script/SRT drafting formats existing scene text and does not perform AI copywriting or translation. TTS, music generation and social publishing are not connected. The FFmpeg renderer is real; automated API-to-MP4 acceptance has been added, and Android visual acceptance is still outstanding.
+The FastAPI app defaults to filesystem storage. Opt-in Supabase adapters now exist for project metadata and private image/video/audio upload/download, with render-time materialization and unit tests; live Supabase verification, deletion/cleanup, and cloud export synchronization remain outstanding. The existing agent workflow is a readiness/validation pipeline, not four autonomous AI agents. Script/SRT drafting formats existing scene text and does not perform AI copywriting or translation. TTS, music generation and social publishing are not connected. The FFmpeg renderer is real; automated API-to-MP4 acceptance and the Docker build passed in GitHub Actions run 48480155135. Android visual/browser acceptance and live Supabase smoke tests are still outstanding.

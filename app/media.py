@@ -41,12 +41,15 @@ def detect_video_extension(data: bytes) -> str | None:
     """Detect common video containers from their file signatures."""
     if len(data) >= 12 and data[4:8] == b"ftyp":
         brand = data[8:12]
-        if brand in {b"qt  ", b"qt\x20\x20"}:
+        if brand == b"qt  ":
             return "mov"
-        return "mp4"
-    if data.startswith(b"\x1aE\xdf\xa3"):
-        # EBML is shared by WebM and Matroska; default to Matroska unless
-        # the EBML document type explicitly identifies WebM.
+        if brand in {
+            b"isom", b"iso2", b"mp41", b"mp42", b"avc1",
+            b"M4V ", b"3gp4", b"3gp5", b"MSNV",
+        }:
+            return "mp4"
+        return None
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
         lowered = data[:4096].lower()
         return "webm" if b"webm" in lowered else "mkv"
     return None

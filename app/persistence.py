@@ -30,7 +30,7 @@ def _config():
     return url, key
 
 
-def _request(method, table, payload=None, query=None):
+def _request(method, table, payload=None, query=None, prefer=None):
     base, key = _config()
     suffix = "?" + urlencode(query) if query else ""
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -40,7 +40,9 @@ def _request(method, table, payload=None, query=None):
         headers["Authorization"] = "Bearer " + key
     if body is not None:
         headers["Content-Type"] = "application/json"
-    if method == "POST":
+    if prefer:
+        headers["Prefer"] = prefer
+    elif method == "POST":
         headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
     request = Request(f"{base}/rest/v1/{table}{suffix}", data=body, headers=headers, method=method)
     try:
@@ -118,8 +120,24 @@ def save_project(project):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     if owner_id:
+        # Never use merge-duplicates for account-owned rows: a conflicting ID
+        # belonging to another user must not be reassigned by a service-role upsert.
         payload["owner_id"] = owner_id
         project["owner_id"] = owner_id
+        existing = get_project(project_id)
+        if existing is not None:
+            _request("PATCH", "nexora_projects", payload=payload, query={
+                "id": f"eq.{project_id}", "owner_id": f"eq.{owner_id}",
+            })
+            if get_project(project_id) is None:
+                raise PersistenceError("Project ownership changed during save; no data was updated.")
+            return
+        _request("POST", "nexora_projects", payload=payload,
+                 query={"on_conflict": "id"},
+                 prefer="resolution=ignore-duplicates,return=minimal")
+        if get_project(project_id) is None:
+            raise PersistenceError("Project ID is already owned by another account or could not be saved.")
+        return
     _request("POST", "nexora_projects", payload=payload, query={"on_conflict": "id"})
 
 

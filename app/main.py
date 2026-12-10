@@ -299,7 +299,7 @@ def system_status():
     return {
         "api": "ready",
         "project_storage": "supabase" if persistence.supabase_enabled() else "filesystem",
-        "project_assets": "local_filesystem",
+        "project_assets": "supabase_private_with_local_render_cache" if persistence.supabase_enabled() else "local_filesystem",
         "agent_manager": "ready",
         "provider_hub": provider_status(),
         "video_rendering": "ffmpeg_local",

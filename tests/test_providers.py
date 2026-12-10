@@ -25,6 +25,7 @@ class ProviderStatusTests(unittest.TestCase):
             "NEXORA_ENABLE_EXTERNAL_PROVIDERS": "true",
             "NEXORA_IMAGE_PROVIDER": "fal",
             "FAL_KEY": "test-secret",
+            "NEXORA_ALLOW_PAID_GENERATION": "true",
         }
         with patch.dict(os.environ, env, clear=True):
             result = provider_status()
@@ -35,6 +36,7 @@ class ProviderStatusTests(unittest.TestCase):
     def test_unsupported_provider_is_rejected(self):
         env = {
             "NEXORA_ENABLE_EXTERNAL_PROVIDERS": "true",
+            "NEXORA_ALLOW_PAID_GENERATION": "true",
             "NEXORA_VIDEO_PROVIDER": "openai",
             "OPENAI_API_KEY": "test-secret",
         }

@@ -87,6 +87,37 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   <h2 id="projectTitle">ဇာတ်လမ်းအသေးစိတ်</h2>
   <p id="projectIdea" class="muted"></p>
   <div id="scenes"></div>
+  <div class="agent" id="aiGenerationPanel" style="margin:14px 0;border-color:rgba(167,139,250,.35)">
+   <strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong>
+   <p class="muted">Image, video, voice နှင့် music ကို server-side provider မှ ဖန်တီးနိုင်ရန်။ Provider key နှင့် billing ခွင့်ပြုချက် မပြည့်စုံပါက request မပို့ပါ။ Request တစ်ကြိမ်စီအတွက် ကုန်ကျနိုင်ကြောင်း အတည်ပြုရန် လိုအပ်သည်။</p>
+   <label>Generation type</label>
+   <select id="generationCapability" onchange="updateGenerationFields()">
+    <option value="image">AI Image</option>
+    <option value="video">Image to Video</option>
+    <option value="voice">AI Voice</option>
+    <option value="music">AI Music</option>
+   </select>
+   <label>Prompt / Voice script</label>
+   <textarea id="generationPrompt" maxlength="4000" placeholder="Describe the image, video motion, voice delivery or music style..."></textarea>
+   <div id="generationVideoFields" hidden>
+    <label>Public HTTPS source image URL (video generation input)</label>
+    <input id="generationImageUrl" type="url" placeholder="https://...">
+   </div>
+   <div id="generationMusicFields" hidden>
+    <label>Music duration (5–180 seconds)</label>
+    <input id="generationDuration" type="number" min="5" max="180" value="30">
+   </div>
+   <label>Attach to scene (optional)</label>
+   <select id="generationScene"><option value="">Do not attach to a scene</option></select>
+   <label style="display:flex;align-items:flex-start;gap:10px;margin-top:12px">
+    <input id="generationPaidConfirm" type="checkbox" style="width:auto;min-height:18px;margin-top:3px">
+    <span>I understand this generation request may incur charges from the provider.</span>
+   </label>
+   <button type="button" onclick="startProviderGeneration()">Start AI Generation</button>
+   <button type="button" class="secondary" id="generationPollButton" onclick="checkProviderGeneration()" disabled>Check Generation Status</button>
+   <div id="generationStatus" class="muted" role="status" style="margin-top:10px">No generation request started.</div>
+   <div id="generatedMedia" style="margin-top:12px"></div>
+  </div>
   <div class="agent" id="audioPanel" style="margin:14px 0">
    <strong>၄။ အသံဖိုင်များ ထည့်ရန်</strong>
    <p class="muted">Add your own voiceover and background music. MP3, WAV, OGG, FLAC, M4A or AAC · Max 25 MB each.</p>
@@ -183,6 +214,7 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
 const $ = id => document.getElementById(id);
 let activeProjectId = null;
 let activeProjectLanguage = 'und';
+let activeGenerationJob = null;
 // Keep the access token only in this page's memory as a fallback for browsers
 // that accept the login response but do not persist/send the HttpOnly cookie.
 let sessionToken = '';
@@ -348,6 +380,106 @@ async function openProject(id) {
  await loadOutputSettings();
  updateSubtitleDownloadLink();
  $('details').scrollIntoView({behavior:'smooth'});
+}
+
+
+function updateGenerationFields() {
+ const capability = $('generationCapability').value;
+ $('generationVideoFields').hidden = capability !== 'video';
+ $('generationMusicFields').hidden = capability !== 'music';
+}
+
+async function startProviderGeneration() {
+ if (!activeProjectId) return;
+ const capability = $('generationCapability').value;
+ const prompt = $('generationPrompt').value.trim();
+ if (!prompt) { $('generationStatus').textContent = 'Enter a prompt first.'; return; }
+ if (!$('generationPaidConfirm').checked) {
+  $('generationStatus').textContent = 'Confirm the possible provider charge before submitting.';
+  return;
+ }
+ const payload = {
+  prompt,
+  confirm_paid_generation: true,
+  scene_number: $('generationScene').value ? Number($('generationScene').value) : null
+ };
+ if (capability === 'video') {
+  payload.image_url = $('generationImageUrl').value.trim();
+  if (!payload.image_url || !payload.image_url.startsWith('https://')) {
+   $('generationStatus').textContent = 'Video generation requires a public HTTPS image URL.';
+   return;
+  }
+ }
+ if (capability === 'music') payload.duration_seconds = Number($('generationDuration').value || 30);
+ $('generationStatus').textContent = 'Submitting request to the configured provider...';
+ $('generationPollButton').disabled = true;
+ try {
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation/' + capability, {
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload)
+  });
+  activeGenerationJob = {capability, requestId:result.request_id};
+  $('generationStatus').textContent = 'Queued: ' + result.request_id + ' · ' + result.status + '. Use Check Generation Status to retrieve the result.';
+  $('generationPollButton').disabled = false;
+ } catch (e) {
+  $('generationStatus').textContent = 'Generation request was not submitted: ' + e.message;
+ }
+}
+
+async function checkProviderGeneration() {
+ if (!activeProjectId || !activeGenerationJob) return;
+ $('generationStatus').textContent = 'Checking provider queue...';
+ try {
+  const job = activeGenerationJob;
+  const result = await api('/projects/' + encodeURIComponent(activeProjectId) + '/generation/' +
+   job.capability + '/' + encodeURIComponent(job.requestId));
+  $('generationStatus').textContent = 'Generation status: ' + result.status +
+   (result.queue_position != null ? ' · Queue position ' + result.queue_position : '') +
+   (result.media_save_error ? ' · Media save issue: ' + result.media_save_error : '') +
+   (result.error ? ' · ' + result.error : '');
+  const container = $('generatedMedia');
+  container.replaceChildren();
+  if (result.media && result.media.url) {
+   const url = result.media.url;
+   let element;
+   if (job.capability === 'image') {
+    element = document.createElement('img');
+    element.style.maxWidth = '100%';
+    element.style.maxHeight = '320px';
+   } else if (job.capability === 'video') {
+    element = document.createElement('video');
+    element.controls = true;
+    element.playsInline = true;
+    element.style.maxWidth = '100%';
+   } else {
+    element = document.createElement('audio');
+    element.controls = true;
+    element.style.width = '100%';
+   }
+   element.src = url;
+   container.appendChild(element);
+   const link = document.createElement('a');
+   link.href = url;
+   link.textContent = 'Open saved media';
+   link.style.display = 'block';
+   link.style.marginTop = '8px';
+   container.appendChild(link);
+   $('generationStatus').textContent += ' · Saved to project private storage.';
+   $('generationPollButton').disabled = true;
+   await loadProjects();
+  } else if (result.external_media_url) {
+   const link = document.createElement('a');
+   link.href = result.external_media_url;
+   link.textContent = 'Open provider media result';
+   link.target = '_blank';
+   link.rel = 'noopener noreferrer';
+   container.appendChild(link);
+  }
+  if (result.status === 'COMPLETED') $('generationPollButton').disabled = true;
+ } catch (e) {
+  $('generationStatus').textContent = 'Status check failed: ' + e.message;
+ }
 }
 
 async function uploadSceneImage(index) {

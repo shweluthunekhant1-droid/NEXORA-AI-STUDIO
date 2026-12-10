@@ -206,6 +206,76 @@ paths:
                 additionalProperties: true
         '404':
           $ref: '#/components/responses/NotFound'
+  /projects/{project_id}/generation/{capability}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [image, video, voice, music]
+    post:
+      operationId: startProviderGeneration
+      summary: Start an explicitly confirmed fal media generation job
+      description: >-
+        Submits a paid external provider request only when external providers
+        and paid generation are enabled on the server and confirm_paid_generation
+        is true. Video generation requires a publicly accessible HTTPS image_url.
+        The completed media is copied into the project's private storage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderGenerationRequest'
+      responses:
+        '200':
+          description: Provider job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Server authentication is required
+        '409':
+          description: External generation is disabled
+        '428':
+          description: Per-request paid-generation confirmation is missing
+        '503':
+          description: Provider is not configured or unavailable
+  /projects/{project_id}/generation/{capability}/{request_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: capability
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [image, video, voice, music]
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getProviderGeneration
+      summary: Check a fal generation job and save its completed media
+      responses:
+        '200':
+          description: Queue status and saved media information
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Server authentication is required
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Provider status request failed
   /projects/{project_id}/output-settings:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -400,6 +470,31 @@ components:
         burn_subtitles:
           type: boolean
           default: false
+    ProviderGenerationRequest:
+      type: object
+      required: [prompt, confirm_paid_generation]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        confirm_paid_generation:
+          type: boolean
+          description: Must be true to confirm this may incur provider charges.
+        image_url:
+          type: string
+          format: uri
+          description: Required for video generation; must be HTTPS and publicly accessible to fal.
+        duration_seconds:
+          type: integer
+          minimum: 5
+          maximum: 180
+          default: 30
+        scene_number:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Optional scene to attach generated image or video to.
     Error:
       type: object
       properties:

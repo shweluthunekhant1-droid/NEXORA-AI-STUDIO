@@ -5,6 +5,10 @@ import secrets
 import shutil
 import uuid
 import time
+import mimetypes
+from urllib.parse import urlparse
+
+import httpx
 from collections import deque
 from pathlib import Path
 from typing import Literal
@@ -17,7 +21,7 @@ from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
-from app.providers import provider_status
+from app.providers import provider_status, fal_queue
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app import persistence, storage, cloud_backup
 
@@ -71,6 +75,8 @@ def _rate_limit_for_path(path: str) -> tuple[int, str]:
         return 10, "auth"
     if path.startswith("/admin/"):
         return 3, "admin"
+    if "/generation/" in path:
+        return 2, "generation"
     if path.endswith(("/image", "/video")) or "/audio/" in path:
         return 8, "upload"
     return 120, "api"
@@ -889,5 +895,183 @@ async def upload_cloud_restore(
     except (cloud_backup.CloudBackupError, persistence.PersistenceError, storage.StorageError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return result
+
+
+class ProviderGenerationRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    confirm_paid_generation: bool = False
+    image_url: str | None = Field(default=None, max_length=2048)
+    duration_seconds: int | None = Field(default=None, ge=5, le=180)
+    scene_number: int | None = Field(default=None, ge=1, le=100)
+
+
+def _provider_media_url(capability: str, result: dict) -> str | None:
+    if not isinstance(result, dict):
+        return None
+    if capability == "image":
+        images = result.get("images") or []
+        if images and isinstance(images[0], dict):
+            return images[0].get("url")
+    if capability == "video":
+        video = result.get("video")
+        return video.get("url") if isinstance(video, dict) else (video if isinstance(video, str) else result.get("video_url"))
+    if capability in {"voice", "music"}:
+        for key in ("audio", "audio_file", "audio_url"):
+            value = result.get(key)
+            if isinstance(value, dict) and value.get("url"):
+                return value["url"]
+            if isinstance(value, str) and value.startswith("https://"):
+                return value
+    return None
+
+
+async def _save_provider_media(project_id: str, capability: str, media_url: str,
+                               project: dict, scene_number: int | None) -> dict:
+    parsed = urlparse(media_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (host == "fal.media" or host.endswith(".fal.media")):
+        raise RuntimeError("Provider media URL is not from an approved fal media host.")
+    async with httpx.AsyncClient(timeout=90.0, follow_redirects=False) as client:
+        response = await client.get(media_url)
+        response.raise_for_status()
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        allowed = {
+            "image": {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"},
+            "video": {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"},
+            "voice": {"audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/ogg": "ogg", "audio/mp4": "m4a"},
+            "music": {"audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/ogg": "ogg", "audio/mp4": "m4a"},
+        }
+        extension = allowed[capability].get(content_type)
+        if not extension:
+            url_extension = Path(parsed.path).suffix.lower().lstrip(".")
+            guessed = mimetypes.guess_extension(content_type) if content_type else None
+            candidate = url_extension or (guessed or "").lstrip(".")
+            extension = candidate if candidate in set(allowed[capability].values()) else None
+            if not extension:
+                raise RuntimeError("Provider returned an unsupported media type.")
+            content_type = next(
+                mime for mime, suffix in allowed[capability].items() if suffix == extension
+            )
+        limit = MAX_VIDEO_SIZE if capability == "video" else MAX_AUDIO_SIZE if capability in {"voice", "music"} else MAX_IMAGE_SIZE
+        data = response.content
+        if not data or len(data) > limit:
+            raise RuntimeError("Generated media is empty or exceeds the Studio size limit.")
+
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    enforce_project_quota(safe_id, len(data))
+    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+        raise RuntimeError("Generated media exceeds the private cloud storage per-file limit.")
+    storage.upload_object(safe_id, filename, data, content_type)
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / filename).write_bytes(data)
+
+    if capability == "image":
+        local_url = f"/projects/{safe_id}/assets/{filename}"
+        if scene_number is not None:
+            target = next((s for s in project.get("scenes", []) if int(s.get("scene", 0)) == scene_number), None)
+            if target:
+                target["image"] = local_url
+    elif capability == "video":
+        local_url = f"/projects/{safe_id}/video-assets/{filename}"
+        if scene_number is not None:
+            target = next((s for s in project.get("scenes", []) if int(s.get("scene", 0)) == scene_number), None)
+            if target:
+                target["video"] = local_url
+    else:
+        local_url = f"/projects/{safe_id}/audio-assets/{filename}"
+        project.setdefault("audio", {})["voiceover" if capability == "voice" else "music"] = local_url
+
+    item = {"capability": capability, "url": local_url, "size_bytes": len(data), "media_type": content_type}
+    project.setdefault("generated_media", []).append(item)
+    return item
+
+
+@app.post("/projects/{project_id}/generation/{capability}")
+async def start_provider_generation(project_id: str, capability: Literal["image", "video", "voice", "music"],
+                                    request: ProviderGenerationRequest):
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Paid generation requires server authentication.")
+    if not fal_queue.paid_generation_enabled():
+        raise HTTPException(status_code=409, detail="External providers are disabled. Configure both provider safety switches first.")
+    if not request.confirm_paid_generation:
+        raise HTTPException(status_code=428, detail="Explicit per-request paid-generation confirmation is required.")
+    path = project_path(project_id)
+    project = read_project(path)
+    if request.scene_number is not None and not any(
+        int(scene.get("scene", 0)) == request.scene_number for scene in project.get("scenes", [])
+    ):
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    try:
+        payload = fal_queue.build_input(capability, request.prompt, request.image_url, request.duration_seconds)
+        submitted = await fal_queue.submit(capability, payload)
+    except fal_queue.FalProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    job = {
+        "capability": capability,
+        "request_id": submitted["request_id"],
+        "model": submitted["model"],
+        "status_url": submitted["status_url"],
+        "response_url": submitted["response_url"],
+        "status": submitted["status"],
+        "queue_position": submitted.get("queue_position"),
+        "scene_number": request.scene_number,
+    }
+    project.setdefault("provider_jobs", []).append(job)
+    save_project(path, project)
+    return {
+        "status": job["status"],
+        "capability": capability,
+        "request_id": job["request_id"],
+        "model": job["model"],
+        "queue_position": job["queue_position"],
+        "message": "Provider job queued. Check its status to retrieve and save the generated media."
+    }
+
+
+@app.get("/projects/{project_id}/generation/{capability}/{request_id}")
+async def get_provider_generation(project_id: str, capability: Literal["image", "video", "voice", "music"],
+                                  request_id: str):
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Provider job access requires server authentication.")
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,100}", request_id):
+        raise HTTPException(status_code=400, detail="Invalid provider request ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((item for item in project.get("provider_jobs", [])
+                if item.get("request_id") == request_id and item.get("capability") == capability), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Provider job not found.")
+    if job.get("status") == "COMPLETED" and job.get("result"):
+        return {"status": "COMPLETED", "request_id": request_id, "media": job.get("media"), "result": job["result"]}
+    try:
+        checked = await fal_queue.check(job)
+    except fal_queue.FalProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    job["status"] = checked["status"]
+    job["queue_position"] = checked.get("queue_position")
+    if checked.get("error"):
+        job["error"] = checked["error"]
+    media_url = _provider_media_url(capability, checked.get("result") or {})
+    if checked["status"] == "COMPLETED" and media_url:
+        try:
+            job["media"] = await _save_provider_media(project_id, capability, media_url, project, job.get("scene_number"))
+        except (httpx.HTTPError, OSError, RuntimeError, storage.StorageError) as exc:
+            job["media_save_error"] = str(exc)[:300]
+            job["external_media_url"] = media_url
+    if checked.get("result") is not None:
+        job["result"] = checked["result"]
+    save_project(path, project)
+    return {
+        "status": job["status"],
+        "request_id": request_id,
+        "queue_position": job.get("queue_position"),
+        "media": job.get("media"),
+        "media_save_error": job.get("media_save_error"),
+        "external_media_url": job.get("external_media_url"),
+        "error": job.get("error"),
+    }
+
 
 app.include_router(dashboard_router)

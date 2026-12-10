@@ -36,7 +36,8 @@ class SupabasePersistenceTests(unittest.TestCase):
         request = mocked.call_args.args[0]
         self.assertEqual(request.method, "POST")
         self.assertIn("on_conflict=id", request.full_url)
-        self.assertEqual(request.get_header("Authorization"), "Bearer server-only-test-secret")
+        self.assertEqual(request.get_header("Apikey"), "server-only-test-secret")
+        self.assertIsNone(request.get_header("Authorization"))
         self.assertEqual(json.loads(request.data.decode())["project_data"]["title"], "Test")
 
     @patch("app.persistence.urlopen")

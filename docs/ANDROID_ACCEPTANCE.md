@@ -58,11 +58,12 @@ Local development authentication is off by default. Do not expose this developme
 3. Open the project from My Projects. Confirm the scene editor appears and the project remains after refreshing the page.
 4. Change the scene's visual description and subtitle. Use Save Scene Changes, refresh, reopen, and confirm the edits persist.
 5. Select TikTok Reels 9:16 vertical, choose Video only, enable burned subtitles, and tap Save Output Choices. Close and reopen the project to confirm the platform selection is restored.
-6. Use Generate Script Draft and confirm the SRT download link appears. The draft formats the text already entered; it is not AI copywriting or translation.
-7. Use Run Agent Workflow. Confirm the QA report appears. A Visual/Media status of provider_required is expected while no generation provider is connected.
-8. Use Export Selected Video. Wait for the export-ready message, then tap Download selected MP4.
-9. Open the downloaded MP4 in the phone's video player. Confirm it plays, is portrait, and the subtitle is readable. Also verify the file appears in Android Downloads.
-10. Return to the project, select YouTube Standard 16:9 or Facebook Feed 1:1, export a second sample, and check the orientation/crop.
+6. In a scene, choose a short MP4 clip (under 100 MB) with the Scene Video picker. Wait for the upload confirmation and verify the inline preview plays. The renderer uses that uploaded clip instead of the scene image; the source clip's embedded audio is muted.
+7. Use Generate Script Draft and confirm the SRT download link appears. The draft formats the text already entered; it is not AI copywriting or translation.
+8. Use Run Agent Workflow. Confirm the QA report appears. A Visual/Media status of provider_required is expected while no generation provider is connected.
+9. Use Export Selected Video. Wait for the export-ready message, then tap Download selected MP4.
+10. Open the downloaded MP4 in the phone's video player. Confirm it plays, is portrait, and the subtitle is readable. Also verify the file appears in Android Downloads.
+11. Return to the project, select YouTube Standard 16:9 or Facebook Feed 1:1, export a second sample, and check the orientation/crop.
 
 ## Record the result
 

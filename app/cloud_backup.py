@@ -76,7 +76,7 @@ def _project_asset_refs(project: dict):
     for value in (project.get("render_exports") or {}).values():
         if isinstance(value, str):
             match = re.fullmatch(
-                rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{32}\.(?:mp4|m4a))",
+                rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{{32}}\.(?:mp4|m4a))",
                 value,
             )
             if match:

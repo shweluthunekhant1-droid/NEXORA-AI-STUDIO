@@ -1,4 +1,6 @@
+from datetime import datetime, timezone
 from pathlib import Path
+import re
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
@@ -12,7 +14,7 @@ ROUND4_JS = Path(__file__).parent / "static" / "round4.js"
 @router.get("/studio")
 def studio():
     page = PAGE.read_text(encoding="utf-8")
-    page = page.replace("</body>", '<script src="/studio-round4.js" defer></script>\\n</body>')
+    page = page.replace("</body>", '<script src="/studio-round4.js" defer></script>\n</body>')
     return HTMLResponse(page)
 
 
@@ -101,7 +103,7 @@ async def queue_film_video(project_id: str, request: Request):
     job = {
         "request_id": request_id, "capability": "video", "engine": "wan2.2",
         "provider_prompt_id": provider_id, "scene_number": scene_number,
-        "status": "queued", "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),
     }
     jobs = project.setdefault("open_source_jobs", [])
     jobs.append(job)
@@ -115,7 +117,7 @@ async def poll_film_video(project_id: str, request_id: str):
     from app.providers.round3_media_adapters import get_wan_video
     from app.providers.open_source_adapters import OpenSourceAdapterError
 
-    if not __import__("re").fullmatch(r"[a-f0-9]{32}", request_id):
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise HTTPException(status_code=400, detail="Invalid video job ID.")
     main, path, project = _project_context(project_id)
     job = next((item for item in project.get("open_source_jobs", [])

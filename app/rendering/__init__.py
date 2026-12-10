@@ -118,6 +118,19 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
             encoding="utf-8"
         )
 
+        video_path = None
+        video_ref = scene.get("video")
+        if isinstance(video_ref, str):
+            video_match = re.fullmatch(
+                rf"/projects/{re.escape(safe_id)}/video-assets/"
+                r"([a-f0-9]{32}\.(?:mp4|mov|webm|mkv))",
+                video_ref
+            )
+            if video_match:
+                candidate = ASSETS / safe_id / video_match.group(1)
+                if candidate.is_file():
+                    video_path = candidate
+
         image_path = None
         image_ref = scene.get("image")
         if isinstance(image_ref, str):
@@ -166,7 +179,9 @@ def render_project(project_id, include_audio=True, style="cinematic", burn_subti
             f"fade=t=out:st={fade_out_start}:d={fade_duration}"
         )
 
-        if image_path:
+        if video_path:
+            input_args = ["-stream_loop", "-1", "-i", str(video_path)]
+        elif image_path:
             input_args = [
                 "-loop", "1", "-framerate", "24",
                 "-i", str(image_path)

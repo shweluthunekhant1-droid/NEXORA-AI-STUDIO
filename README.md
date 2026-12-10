@@ -6,7 +6,7 @@ Android/Termux-first multi-agent media production workspace.
 - FastAPI application and local JSON project storage.
 - Four-agent orchestration: Director, Script, Visual/Media, and Editor & QA.
 - Scene planning and scene editing APIs.
-- JPG, PNG, and WebP scene-image upload with an 8 MB limit.
+- JPG, PNG, and WebP scene-image upload (8 MB max) plus per-scene MP4, MOV, WebM, and MKV video uploads (100 MB max).
 - Local FFmpeg MP4 rendering and render retrieval.
 - Agent workflow readiness checks with persisted QA reports.
 - Provider capability registry for image, video, voice, and music.
@@ -44,13 +44,15 @@ All draft wording is derived from the user's own scene descriptions and requires
 - `POST /projects/{project_id}/render` accepts `{"include_audio": false, "video_style": "cinematic"}` for a silent MP4 or `include_audio: true` for the uploaded voiceover/music mix.
 - `GET /renders/{project_id}?variant=video-only` downloads the silent MP4; `variant=with-audio` downloads the mixed version.
 - `burn_subtitles: true` on saved output settings or a render request burns each scene's subtitle text into the MP4; the separate SRT download remains available.
+- `POST /projects/{project_id}/scenes/{scene_number}/video` uploads a source clip for a scene. A valid uploaded clip takes precedence over that scene's still image during MP4 rendering; clips are trimmed or looped to the scene duration and their embedded audio is muted. Upload voiceover/music separately for the final audio mix.
+- `GET /projects/{project_id}/video-assets/{filename}` previews/serves the uploaded source clip.
 - `POST /projects/{project_id}/audio-export` creates a standalone M4A mix; `GET /audio-renders/{project_id}` downloads it.
 - Voiceover and music source files are separately downloadable from their project audio asset URLs with `?download=true`.
 - Each scene has independent `subtitle_text` and `narration_text` fields. Users can write their own translations/captions and voiceover script per scene. SRT export uses the subtitle text; the voiceover script remains separate from subtitle text.
 - Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
 
 ## Render requirements and honest limitations
-Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. The available styles are visual treatments applied to existing scene images/cards; they do not generate new cinematic footage or AI animation. The cinematic/trailer presets apply gentle camera movement and colour grading to still scenes. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
+Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. A scene can use an uploaded video clip or a still image/card; uploaded clips are resized/cropped and receive the selected colour/style overlays and optional burned subtitles. The cinematic/trailer presets apply camera movement to still scenes; they do not generate new AI footage or animation. Source-clip audio is muted in the render, so upload voiceover/music separately. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions remain downloadable separately. Optional subtitle burn-in overlays each scene's subtitle line onto the MP4; this is off by default and uses the host's selected language font.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.
@@ -81,4 +83,4 @@ Available visual treatments:
 - Anime: vivid colour treatment only; not AI anime generation.
 - Noir: monochrome contrast.
 
-Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until real translation/TTS models are connected and tested, enter localized subtitle/narration text yourself or upload your own recorded voiceover. The local renderer creates a scene-based MP4, not newly generated cinematic footage.
+Language codes select the intended output language and label the subtitle file. They do not automatically translate text or synthesize speech. Until real translation/TTS models are connected and tested, enter localized subtitle/narration text yourself or upload your own recorded voiceover. The local renderer creates a scene-based MP4 from uploaded source clips and/or still images, not newly generated AI cinematic footage.

@@ -71,8 +71,11 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         read_project.assert_called_once()
 
-    @patch("app.main.identity.update_password", return_value={"user_id": "user-123"})
-    def test_password_recovery_completion_sets_httponly_cookies(self, update_password):
+    @patch("app.main.identity.complete_password_recovery", return_value={
+        "user_id": "user-123",
+        "session": {"access_token": "new-access-token", "refresh_token": "new-refresh-token", "expires_in": 3600}
+    })
+    def test_password_recovery_completion_sets_httponly_cookies(self, complete_password_recovery):
         response = self.client.post("/auth/password", json={
             "access_token": "a" * 32,
             "refresh_token": "r" * 32,
@@ -80,7 +83,7 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["status"], "password_updated")
-        update_password.assert_called_once()
+        complete_password_recovery.assert_called_once()
         cookies = response.headers.get_list("set-cookie")
         self.assertTrue(any("nexora_access=" in item and "httponly" in item.lower() for item in cookies))
         self.assertTrue(any("nexora_refresh=" in item and "httponly" in item.lower() for item in cookies))

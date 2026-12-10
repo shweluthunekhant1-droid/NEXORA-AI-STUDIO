@@ -133,3 +133,36 @@ A successful response reports project write/read, media upload/download, render-
 ## Backup and restore verification
 
 The local data-directory archive helper has automated integrity and restore tests. It is not, by itself, a backup of the hosted Supabase database or private bucket. Production remains blocked until an encrypted off-platform backup of cloud project rows and referenced private objects, plus a restore drill into an isolated target, has been completed.
+
+
+## Encrypted cloud backup and restore
+
+The authenticated cloud backup endpoints export Supabase project records and every referenced private image/video/audio object into an AES-256-GCM encrypted archive. A user-supplied passphrase is strengthened with PBKDF2-HMAC-SHA256; it is not stored by NEXORA. The archive is integrity-checked before restore, restore refuses to overwrite matching project IDs, and newly created objects/rows are rolled back where possible after an error. Maximum archive size is 256 MiB.
+
+From Termux, keep both the owner token and a strong backup passphrase local. Do not paste either into chat, URLs, screenshots, or source control:
+
+```bash
+read -s NEXORA_API_TOKEN
+export NEXORA_API_TOKEN
+read -s NEXORA_BACKUP_PASSPHRASE
+export NEXORA_BACKUP_PASSPHRASE
+curl --fail-with-body -sS -X POST \\
+  -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  --data-binary "$(python -c 'import json,os; print(json.dumps({\"passphrase\":os.environ[\"NEXORA_BACKUP_PASSPHRASE\"]}))')" \\
+  -o "$HOME/storage/downloads/NEXORA-cloud-backup.nxb" \\
+  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/cloud-backup
+```
+
+Restore only into an empty target project database. The restore endpoint is intentionally separate and refuses to overwrite existing project IDs:
+
+```bash
+curl --fail-with-body -sS -X POST \\
+  -H "Authorization: Bearer $NEXORA_API_TOKEN" \\
+  -F "passphrase=$NEXORA_BACKUP_PASSPHRASE" \\
+  -F "file=@$HOME/storage/downloads/NEXORA-cloud-backup.nxb" \\
+  https://nexora-ai-studio-preview-lfm4.onrender.com/admin/cloud-restore
+unset NEXORA_API_TOKEN NEXORA_BACKUP_PASSPHRASE
+```
+
+Keep at least one encrypted copy outside the hosting provider. This manual export/restore is not an automatic scheduled backup; production needs a recurring off-platform backup and a tested isolated restore target.

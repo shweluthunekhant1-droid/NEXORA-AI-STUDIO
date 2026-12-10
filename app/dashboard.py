@@ -157,9 +157,11 @@ async def poll_film_video(project_id: str, request_id: str):
         main.save_project(path, project)
         return {"status": "completed", "request_id": request_id, "scene": job["scene_number"], "video_url": video_url, "size_bytes": len(data)}
     except OpenSourceAdapterError as exc:
-        job.update({"status": "failed", "error": str(exc)[:300]})
+        job.update({"status": "failed", "error": str(exc)[:300],
+                    "failed_at": datetime.now(timezone.utc).isoformat()})
         main.save_project(path, project)
-        raise HTTPException(status_code=502, detail=str(exc)) from None
+        return {"status": "failed", "request_id": request_id, "error": str(exc)[:300],
+                "attempt": int(job.get("attempt", 1))}
 
 
 @router.post("/projects/{project_id}/ai/video/{request_id}/retry")

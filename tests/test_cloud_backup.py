@@ -28,6 +28,12 @@ class CloudBackupTests(unittest.TestCase):
         ):
             return cloud_backup.create_cloud_backup("correct horse battery staple")
 
+    def test_project_asset_refs_include_generated_exports(self):
+        refs = cloud_backup._project_asset_refs(self.project)
+        self.assertIn((self.project_id, self.filename), refs)
+        self.assertIn((self.project_id, self.export_filename), refs)
+        self.assertEqual(len(refs), 2)
+
     def test_encrypted_cloud_backup_round_trip_restores_projects_and_media(self):
         encrypted = self._create()
         self.assertTrue(encrypted.startswith(cloud_backup.MAGIC))

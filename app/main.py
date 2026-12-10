@@ -116,7 +116,7 @@ app = FastAPI(
 
 @app.middleware("http")
 async def enforce_api_auth(request: Request, call_next):
-    if request.url.path in {"/", "/health", "/studio"}:
+    if request.url.path in {"/", "/health", "/studio", "/openapi-chatgpt.yaml"}:
         return await call_next(request)
     client_host = request.client.host if request.client else "unknown"
     limit, bucket = _rate_limit_for_path(request.url.path)
@@ -239,6 +239,14 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok", "studio": "NEXORA"}
+
+@app.get("/openapi-chatgpt.yaml")
+def chatgpt_openapi_schema():
+    """Expose the non-secret Action schema for import into the GPT editor."""
+    schema_path = ROOT / "openapi-chatgpt.yaml"
+    if not schema_path.is_file():
+        raise HTTPException(status_code=404, detail="OpenAPI schema not found")
+    return FileResponse(schema_path, media_type="application/yaml")
 
 
 @app.get("/agents")

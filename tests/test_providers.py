@@ -44,6 +44,19 @@ class ProviderStatusTests(unittest.TestCase):
             result = provider_status()
         self.assertEqual(result["capabilities"]["video"]["status"], "invalid_provider")
 
+    def test_all_generation_capabilities_advertise_only_the_wired_fal_adapter(self):
+        with patch.dict(os.environ, {}, clear=True):
+            result = provider_status()
+        for capability in ("image", "video", "voice", "music"):
+            self.assertEqual(result["capabilities"][capability]["supported"], ["fal"])
+
+    def test_example_environment_keeps_paid_generation_disabled_and_voice_on_fal(self):
+        from pathlib import Path
+        example = (Path(__file__).resolve().parents[1] / ".env.example").read_text()
+        self.assertIn("NEXORA_ALLOW_PAID_GENERATION=false", example)
+        self.assertIn("NEXORA_VOICE_PROVIDER=fal", example)
+        self.assertNotIn("NEXORA_VOICE_PROVIDER=openai", example)
+
 
 if __name__ == "__main__":
     unittest.main()

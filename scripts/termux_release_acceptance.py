@@ -35,15 +35,8 @@ def request(path, token=None, method="GET", payload=None, timeout=120):
 
 
 def main():
-    token = os.environ.get("NEXORA_API_TOKEN") or getpass.getpass("NEXORA owner token (hidden): ")
-    passphrase = os.environ.get("NEXORA_BACKUP_PASSPHRASE") or getpass.getpass("Backup passphrase, 12+ chars (hidden): ")
-    if len(token) < 32:
-        raise RuntimeError("The owner token must contain at least 32 characters.")
-    if len(passphrase) < 12:
-        raise RuntimeError("The backup passphrase must contain at least 12 characters.")
-
     print(f"Target service: {BASE_URL}")
-    print("[1/4] Checking hosted health...")
+    print("[1/4] Checking hosted cloud readiness before requesting credentials...")
     _, _, body = request("/health")
     health = json.loads(body.decode("utf-8"))
     print(json.dumps(health, indent=2))
@@ -54,7 +47,15 @@ def main():
         and health.get("private_media_bucket") == "connected"
     )
     if not expected:
-        raise RuntimeError("Cloud health is not fully connected; stopping before write tests.")
+        raise RuntimeError(
+            "Cloud storage is not enabled and healthy. No credentials were requested "
+            "and no write tests were attempted. Configure the server-side Supabase "
+            "secret and storage mode in the host dashboard, then redeploy."
+        )
+
+    token = os.environ.get("NEXORA_API_TOKEN") or getpass.getpass("NEXORA owner token (hidden): ")
+    if len(token) < 32:
+        raise RuntimeError("The owner token must contain at least 32 characters.")
 
     print("[2/4] Checking provider readiness (no generation requests are sent)...")
     _, _, body = request("/providers", token=token)
@@ -69,6 +70,9 @@ def main():
         raise RuntimeError("Cloud storage smoke test failed; inspect cleanup status before retrying.")
 
     print("[4/4] Downloading encrypted cloud backup...")
+    passphrase = os.environ.get("NEXORA_BACKUP_PASSPHRASE") or getpass.getpass("Backup passphrase, 12+ chars (hidden): ")
+    if len(passphrase) < 12:
+        raise RuntimeError("Backup passphrase must contain at least 12 characters.")
     _, _, body = request("/admin/cloud-backup", token=token, method="POST", payload={"passphrase": passphrase})
     if not body.startswith(BACKUP_MAGIC):
         raise RuntimeError("Backup response did not contain the expected encrypted NEXORA format.")
@@ -93,7 +97,6 @@ def main():
     print("PASS: health, provider status read, cloud round-trip, encrypted backup download.")
     print("NOTE: This does not test restore against a separate empty Supabase project.")
     print("Keep the passphrase safe. Losing it makes the encrypted backup unrecoverable.")
-
 
 if __name__ == "__main__":
     try:

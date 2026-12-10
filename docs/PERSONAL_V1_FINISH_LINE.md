@@ -23,9 +23,9 @@ From an Android phone, the owner can create a content project, prepare a script/
 - [x] Private bucket provisioned with a 50 MiB object ceiling.
 - [x] PostgreSQL tables defined for projects, assets, render jobs and settings.
 - [x] RLS enabled and direct anon/authenticated table access revoked.
-- [ ] Implement a tested backend-only Supabase persistence adapter.
-- [ ] Implement a private Storage adapter and upload/download/delete lifecycle.
-- [ ] Enforce the Free-tier 50 MiB object cap in the API before upload.
+- [x] Implement a tested backend-only Supabase persistence adapter (project metadata CRUD; live project smoke test still required).
+- [ ] Implement a private Storage adapter and upload/download/delete lifecycle. Upload/download and render-time materialization code plus unit tests are present; delete/cleanup and live private-bucket smoke tests remain.
+- [x] Enforce the Free-tier 50 MiB object cap before cloud media upload.
 - [ ] Add a local filesystem adapter fallback; verify both adapters against the same contract tests.
 - [ ] Add project migration/import/export and backup/restore drills.
 - [ ] Add ownership boundary tests: no public access, no cross-project asset access, no secret leakage.
@@ -33,7 +33,7 @@ From an Android phone, the owner can create a content project, prepare a script/
 
 ## Phase 2 — Creator workflow
 
-- [ ] Project creation and recovery on mobile.
+- [ ] Project creation and recovery on mobile (API tests exist; Android browser acceptance remains).
 - [ ] Director agent creates editable concepts, scenes and shot plans from the owner's brief.
 - [ ] Script agent creates editable hooks, voiceover scripts, captions, descriptions and calls to action; supports Burmese and English, with explicit language selection.
 - [ ] Visual/media agent can use uploaded media and clearly identified optional provider adapters; never pretend a provider is connected when it is not.
@@ -70,7 +70,8 @@ From an Android phone, the owner can create a content project, prepare a script/
 - [ ] Off-host backup procedure and restore drill; verify actual restored projects and media.
 - [ ] Health checks, error logs without secrets, storage usage display and graceful failure UI.
 - [ ] Android browser acceptance test on the owner's phone and documented startup/login/export steps.
-- [ ] CI passes unit, integration, real-render, storage contract, migration and container build tests.
+- [ ] CI passes unit, integration, real-render, storage contract, migration and container build tests. A new API end-to-end test now covers project → agents → script/SRT → TikTok MP4 → download/ffprobe; CI result is pending.
+
 
 ## Definition of done — Private v1
 
@@ -78,4 +79,4 @@ A clean install can be configured without editing source code; the owner can sig
 
 ## Current known truth
 
-The current FastAPI app still stores project JSON and media on its configured filesystem. Supabase schema and private bucket are provisioned but are not yet used by the app. The existing agent workflow is a readiness/validation pipeline; it is not yet four autonomous AI agents. AI generation, automatic translation, TTS and social publishing are not yet connected. The current FFmpeg renderer is real, but Android visual acceptance is still outstanding.
+The FastAPI app defaults to filesystem storage. Opt-in Supabase adapters now exist for project metadata and private image/video/audio upload/download, with render-time materialization and unit tests; live Supabase verification, deletion/cleanup, and cloud export synchronization remain outstanding. The existing agent workflow is a readiness/validation pipeline, not four autonomous AI agents. Script/SRT drafting formats existing scene text and does not perform AI copywriting or translation. TTS, music generation and social publishing are not connected. The FFmpeg renderer is real; automated API-to-MP4 acceptance has been added, and Android visual acceptance is still outstanding.

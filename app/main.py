@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import uuid
 import time
 import mimetypes
@@ -23,6 +24,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status, fal_queue
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
+from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -633,6 +635,11 @@ async def upload_scene_image(
             detail="Only valid JPG, PNG and WebP images are supported"
         )
 
+    try:
+        data = optimize_image_bytes(data, extension, max_dimension=2048)
+    except MediaToolError as exc:
+        raise HTTPException(status_code=422, detail=f"Image processing failed: {exc}") from None
+
     safe_id = str(uuid.UUID(project_id))
     filename = f"{uuid.uuid4().hex}.{extension}"
     folder = ASSETS / safe_id
@@ -766,6 +773,42 @@ async def upload_project_audio(
         "size_bytes": len(data),
         "media_type": AUDIO_TYPES[extension]
     }
+
+
+@app.post("/projects/{project_id}/audio/{track_type}/normalize")
+def normalize_project_audio(project_id: str, track_type: str):
+    if track_type not in {"voiceover", "music"}:
+        raise HTTPException(status_code=400, detail="Track type must be voiceover or music")
+
+    path = project_path(project_id)
+    project = read_project(path)
+    audio_url = (project.get("audio") or {}).get(track_type)
+    if not isinstance(audio_url, str):
+        raise HTTPException(status_code=404, detail="Audio track not found")
+    filename = audio_url.rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[a-f0-9]{32}\\.(mp3|wav|ogg|flac|m4a|aac)", filename):
+        raise HTTPException(status_code=400, detail="Invalid audio asset reference")
+
+    source = ASSETS / str(uuid.UUID(project_id)) / filename
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    with tempfile.TemporaryDirectory(prefix="nexora-audio-") as temporary:
+        destination = Path(temporary) / "normalized.wav"
+        try:
+            normalize_audio(source, destination)
+        except MediaToolError as exc:
+            raise HTTPException(status_code=422, detail=f"Audio normalization failed: {exc}") from None
+        normalized = destination.read_bytes()
+    if not normalized or len(normalized) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=413, detail="Normalized WAV is empty or exceeds the 25 MB limit")
+    return Response(
+        content=normalized,
+        media_type="audio/wav",
+        headers={
+            "Content-Disposition": f'attachment; filename="NEXORA-{track_type}-normalized.wav"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/projects/{project_id}/audio-assets/{filename}")

@@ -29,9 +29,11 @@ Never place these values in Git, frontend code, issue comments, or chat. Never u
 
 ## Database migration
 
-Apply `supabase/migrations/20261210_add_nexora_project_owner.sql` only to a disposable isolated test project first. It adds a nullable `owner_id` and an index; it does not assign legacy records to anyone.
+The migration `supabase/migrations/20261210_add_nexora_project_owner.sql` adds a nullable `owner_id` foreign key to `auth.users(id)` and an index; it does not assign legacy records to anyone. CI verifies the migration against ephemeral PostgreSQL, including idempotency and preservation of legacy NULL rows. This does not replace a live Supabase validation.
 
-The existing production project rows have not been migrated by this PR. Do not turn on account mode against the existing database until a verified ownership assignment or explicit legacy archive plan exists. A NULL owner row is not visible to account users.
+A read-only live audit is recorded in [LIVE_SUPABASE_PREFLIGHT_20261210.md](LIVE_SUPABASE_PREFLIGHT_20261210.md). At that audit, the live project had zero Auth users and zero NEXORA rows, but `owner_id` was absent and no migration history was recorded. RLS was enabled on all four application tables, with no client policies and no SELECT/INSERT grants for `anon` or `authenticated`; the private media bucket was non-public and empty.
+
+Do not enable account mode or change Render environment variables yet. The live owner migration still requires explicit approval and post-migration verification, followed by two-account registration, login, refresh, recovery, logout, and cross-account isolation tests. A NULL owner row is not visible to account users.
 
 ## Verification checklist
 

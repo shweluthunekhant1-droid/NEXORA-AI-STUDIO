@@ -49,7 +49,7 @@ All draft wording is derived from the user's own scene descriptions and requires
 - Subtitle and voiceover language fields accept BCP-47-style tags such as `my`, `en`, `ja`, `ko`, `zh-Hans`, or `ar`.
 
 ## Render requirements and honest limitations
-Local MP4 rendering requires FFmpeg and a DejaVu Sans font. Scene durations must be 1–30 seconds. The available styles are visual treatments applied to existing scene images/cards; they do not generate new cinematic footage or AI animation. The cinematic/trailer presets apply gentle camera movement and colour grading to still scenes. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions are downloadable separately and are not yet burned into the MP4 render.
+Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The renderer asks fontconfig for a font matching the selected subtitle language (for example, Myanmar or Japanese) and falls back to DejaVu Sans; script coverage still depends on fonts installed on the host. Scene durations must be 1–30 seconds. The available styles are visual treatments applied to existing scene images/cards; they do not generate new cinematic footage or AI animation. The cinematic/trailer presets apply gentle camera movement and colour grading to still scenes. AI translation, automatic subtitles, text-to-speech, and AI video generation still require real language/media model adapters. Choosing a language code records the desired output language; it does not claim automatic translation or voice generation. SRT captions are downloadable separately and are not yet burned into the MP4 render.
 
 ## Tests
 Run `python -m unittest discover -s tests -v`.
@@ -67,7 +67,7 @@ The `GET /providers` endpoint and Dashboard show whether a capability is disable
 - `POST /projects/{project_id}/audio/voiceover` uploads a voiceover track.
 - `POST /projects/{project_id}/audio/music` uploads a background-music track.
 - `GET /projects/{project_id}/audio-assets/{filename}` serves a validated project audio asset.
-Supported signatures: MP3, WAV, OGG, FLAC, M4A and AAC. Each upload is limited to 25 MB. Voiceover is mixed at normal level and music is ducked to a lower default level. The source files remain project assets. Only upload audio you have permission to use.
+Supported signatures: MP3, WAV, OGG, FLAC, M4A and AAC. Each upload is limited to 25 MB. Voiceover is mixed at normal level; background music is ducked to a lower default level when a voiceover track is present. If music is the only uploaded track, it is kept at normal level. The source files remain project assets. Only upload audio you have permission to use.
 
 ## Language, style, and separate export controls
 The Dashboard lets each project save independent subtitle and voiceover language tags (BCP-47-style codes, including custom tags), select a visual treatment, and choose a silent video export or a video with uploaded audio. Each scene has separate editable subtitle and narration text fields, so users can enter their own translated lines independently. The SRT subtitle file and uploaded voiceover/music files can be downloaded separately. The two audio tracks can also be mixed into a standalone M4A without a video.

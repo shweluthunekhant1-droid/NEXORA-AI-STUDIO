@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import re
 import tarfile
 import uuid
 from datetime import datetime, timezone
@@ -72,6 +73,14 @@ def _project_asset_refs(project: dict):
             match = storage.ASSET_URLS[2][1].fullmatch(value)
             if match and str(uuid.UUID(match.group(1))) == project_id:
                 refs.add((project_id, match.group(2)))
+    for value in (project.get("render_exports") or {}).values():
+        if isinstance(value, str):
+            match = re.fullmatch(
+                rf"/projects/{re.escape(project_id)}/export-assets/([a-f0-9]{32}\\.(?:mp4|m4a))",
+                value,
+            )
+            if match:
+                refs.add((project_id, match.group(1)))
     return refs
 
 

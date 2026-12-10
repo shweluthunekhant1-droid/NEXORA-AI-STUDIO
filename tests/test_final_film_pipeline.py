@@ -32,6 +32,27 @@ class FinalFilmPipelineTests(unittest.TestCase):
         self.assertEqual(result["ai_video_scene_count"], 2)
         self.assertEqual(result["duration_seconds"], 14)
 
+    def test_uploaded_video_is_not_mislabelled_as_wan_ai_video(self):
+        project_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            assets_dir = root / project_id
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            (assets_dir / f"{'d' * 32}.mp4").write_bytes(b"video")
+            project = {
+                "scenes": [{
+                    "scene": 1,
+                    "video": f"/projects/{project_id}/video-assets/{'d' * 32}.mp4",
+                    "video_source": "uploaded",
+                }]
+            }
+            with patch("app.rendering.ASSETS", root):
+                result = build_render_readiness(project_id, project, include_audio=False)
+        self.assertTrue(result["can_render"])
+        self.assertEqual(result["output_mode"], "video_film")
+        self.assertEqual(result["ai_video_scene_count"], 0)
+        self.assertTrue(any("uploaded or have unknown origin" in item for item in result["warnings"]))
+
     def test_readiness_reports_still_image_slideshow_without_claiming_ai_video(self):
         project_id = str(uuid.uuid4())
         with tempfile.TemporaryDirectory() as folder:

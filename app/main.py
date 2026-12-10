@@ -385,7 +385,7 @@ class ProjectRequest(BaseModel):
     language: str = "en"
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def home():
     return {
         "studio": "NEXORA AI STUDIO",

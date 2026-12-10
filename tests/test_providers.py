@@ -57,6 +57,12 @@ class ProviderStatusTests(unittest.TestCase):
         self.assertIn("NEXORA_VOICE_PROVIDER=fal", example)
         self.assertNotIn("NEXORA_VOICE_PROVIDER=openai", example)
 
+    def test_studio_readiness_guard_reads_the_top_level_api_flag(self):
+        from pathlib import Path
+        html = (Path(__file__).resolve().parents[1] / "app" / "static" / "index.html").read_text()
+        self.assertIn("readiness.external_generation_enabled !== true", html)
+        self.assertNotIn("readiness.security.external_generation_enabled", html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status
-from app.media import AUDIO_TYPES, detect_audio_extension
+from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "data" / "projects"
@@ -24,6 +24,7 @@ ASSETS.mkdir(parents=True, exist_ok=True)
 
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
+MAX_VIDEO_SIZE = 100 * 1024 * 1024
 
 app = FastAPI(
     title="NEXORA AI STUDIO",
@@ -124,6 +125,7 @@ def system_status():
         "provider_hub": provider_status(),
         "video_rendering": "ffmpeg_local",
         "image_upload": "ready",
+        "video_upload": "ready",
         "ai_generation": "provider_required"
     }
 
@@ -156,7 +158,7 @@ def update_scenes(project_id: str, request: SceneUpdate):
     for scene in request.scenes:
         item = scene.dict()
         old = old_scenes.get(scene.scene, {})
-        for field in ("image", "subtitle_text", "narration_text"):
+        for field in ("image", "video", "subtitle_text", "narration_text"):
             if item.get(field) is None and old.get(field) is not None:
                 item[field] = old[field]
         updated.append(item)
@@ -224,6 +226,66 @@ async def upload_scene_image(
         "image_url": image_url,
         "size_bytes": len(data)
     }
+
+
+@app.post("/projects/{project_id}/scenes/{scene_number}/video")
+async def upload_scene_video(
+    project_id: str,
+    scene_number: int,
+    file: UploadFile = File(...)
+):
+    path = project_path(project_id)
+    project = read_project(path)
+    scene = next(
+        (s for s in project.get("scenes", [])
+         if int(s.get("scene", 0)) == scene_number),
+        None
+    )
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Scene not found")
+
+    data = await file.read(MAX_VIDEO_SIZE + 1)
+    await file.close()
+    if len(data) > MAX_VIDEO_SIZE:
+        raise HTTPException(status_code=413, detail="Video exceeds 100 MB limit")
+
+    extension = detect_video_extension(data)
+    if not extension:
+        raise HTTPException(
+            status_code=415,
+            detail="Unsupported video. Upload a valid MP4, MOV, WebM or MKV file."
+        )
+
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / filename).write_bytes(data)
+
+    video_url = f"/projects/{safe_id}/video-assets/{filename}"
+    scene["video"] = video_url
+    save_project(path, project)
+    return {
+        "status": "uploaded",
+        "scene": scene_number,
+        "video_url": video_url,
+        "size_bytes": len(data),
+        "media_type": VIDEO_TYPES[extension]
+    }
+
+
+@app.get("/projects/{project_id}/video-assets/{filename}")
+def get_project_video(project_id: str, filename: str):
+    path = project_path(project_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov|webm|mkv)", filename):
+        raise HTTPException(status_code=400, detail="Invalid video filename")
+    asset = ASSETS / str(uuid.UUID(project_id)) / filename
+    if not asset.is_file():
+        raise HTTPException(status_code=404, detail="Video file not found")
+    extension = filename.rsplit(".", 1)[1]
+    return FileResponse(asset, media_type=VIDEO_TYPES[extension])
 
 
 @app.post("/projects/{project_id}/audio/{track_type}")

@@ -71,6 +71,26 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         read_project.assert_called_once()
 
+    @patch("app.main.identity.update_password", return_value={"user_id": "user-123"})
+    def test_password_recovery_completion_sets_httponly_cookies(self, update_password):
+        response = self.client.post("/auth/password", json={
+            "access_token": "a" * 32,
+            "refresh_token": "r" * 32,
+            "password": "a-new-password-long"
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "password_updated")
+        update_password.assert_called_once()
+        cookies = response.headers.get_list("set-cookie")
+        self.assertTrue(any("nexora_access=" in item and "httponly" in item.lower() for item in cookies))
+        self.assertTrue(any("nexora_refresh=" in item and "httponly" in item.lower() for item in cookies))
+
+    @patch("app.main.identity.validate_access_token", return_value="ordinary-user")
+    def test_admin_routes_reject_non_allowlisted_accounts(self, validate):
+        self.client.cookies.set("nexora_access", "access-token")
+        response = self.client.post("/admin/storage-smoke")
+        self.assertEqual(response.status_code, 403, response.text)
+
     def test_account_mode_rejects_legacy_shared_token_login(self):
         response = Response()
         with self.assertRaises(HTTPException) as caught:

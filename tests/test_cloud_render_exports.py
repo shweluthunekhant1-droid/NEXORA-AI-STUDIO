@@ -30,7 +30,7 @@ class CloudRenderExportTests(unittest.TestCase):
             reference = self.project["render_exports"]["video-only"]
             self.assertRegex(
                 reference,
-                rf"^/projects/{self.project_id}/export-assets/[a-f0-9]{{32}}\\.mp4$",
+                rf"^/projects/{self.project_id}/export-assets/[a-f0-9]{{32}}\.mp4$",
             )
             save.assert_called_once_with(self.project_path, self.project)
 

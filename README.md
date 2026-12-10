@@ -182,7 +182,7 @@ python scripts/termux_release_acceptance.py
 The currently deployed Render service is a **preview**, not an official production release. The previous preview deployment and storage smoke test are evidence only for those earlier code revisions; the provider-readiness branch is not deployed. A green branch CI run does not establish live provider readiness or production readiness.
 
 ### Verified in the current preview
-- Provider integration readiness is being corrected on `feature/provider-integration-readiness-fix`; verify its latest CI run before treating this branch as validated.
+- Provider integration readiness branch `feature/provider-integration-readiness-fix` passed CI run #231 (114 unit tests; 4 skipped; UI contract and owner migration checks passed). The branch is not deployed.
 - Render deployment `dep-dcd79hjm8hqs73e2ehrg` is `live`.
 - The service is on Render's Free plan and its configured branch is `feature/scene-image-upload`.
 - Supabase reports all four NEXORA tables with RLS enabled. They intentionally have no client policies because the app uses a server-only secret key; do not add public or broad authenticated policies without implementing per-user ownership and authorization.

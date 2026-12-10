@@ -1,54 +1,53 @@
-# Connect NEXORA to ChatGPT with Actions
+# NEXORA REST API and ChatGPT integration status
 
-## What this integration does
+## Verified current state
 
-ChatGPT acts as NEXORA's conversational director: it can create a project, turn the user's brief into editable scene descriptions, save scenes, inspect provider readiness, recover generation-job metadata, and request a render. NEXORA stores project state and performs its own media workflows.
-
-This is a ChatGPT Actions connection, not an embedded ChatGPT model inside the NEXORA server. It does not require an OpenAI API key. OpenAI API calls are separately billed and are not activated by this setup.
-
-## Current schema
-
-Import this OpenAPI schema into a ChatGPT Action:
+NEXORA currently exposes a REST API described by an OpenAPI schema:
 
 `https://nexora-provider-readiness-preview.onrender.com/openapi-chatgpt.yaml`
 
-The schema's server is currently the NEXORA free preview:
-`https://nexora-provider-readiness-preview.onrender.com`
+This is an API contract only. **There is no completed ChatGPT account connection, and this repository does not yet implement a remote MCP server.** A published schema URL does not connect ChatGPT by itself.
 
-## Authentication
+## ChatGPT account and platform limitations
 
-The Action uses HTTP Bearer authentication. In the GPT Action's authentication settings, choose API Key and Bearer.
+OpenAI's current documentation states:
 
-Use the NEXORA server's `NEXORA_API_TOKEN` value as the secret. Do not paste it into chat, prompts, source control, screenshots, or public issues. If the token is not available to the account owner, rotate it in the hosting provider's private environment settings and then update the Action secret. Never retrieve or expose a deployed secret through an API response.
+- New custom GPT creation is not available on personal ChatGPT accounts, including Free, Go, Plus, and Pro.
+- Custom MCP server connections are available to eligible ChatGPT Business and Enterprise/Edu workspaces on ChatGPT web. They are not available on ChatGPT mobile or personal Free accounts.
+- Custom GPTs are scheduled for retirement on 2026-12-11. The Actions schema should therefore be treated as a legacy/future-client REST contract, not the recommended integration for this personal Free account.
 
-The API schema and health endpoint are public. Project and media operations require the bearer token.
+Official documentation:
+- [GPT availability and creation](https://help.openai.com/en/articles/8554407-gpts-faq)
+- [Custom MCP server connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+- [Custom GPT retirement and migration](https://help.openai.com/en/articles/20001519-custom-gpt-retirement-and-migration-faq)
 
-## Recommended GPT instructions
+## Future supported integration path
 
-Use these operating rules in the GPT's instructions:
+For an eligible Business or Enterprise/Edu workspace, the NEXORA project would need a separately implemented and deployed remote MCP server. An authorized workspace member would then add and test that server from ChatGPT's Plugins experience, configure authentication, review its tools and permissions, and publish it according to workspace policy.
 
-- Speak Burmese by default when the user speaks Burmese; preserve technical terms with short Burmese explanations.
-- Before creating a project, collect the title, story idea, and preferred language if any are missing.
-- Use NEXORA project and scene APIs for actual saved work; do not claim that a draft is saved unless the API confirms it.
-- Preserve the user's story and style. Treat generated scripts and scene plans as editable drafts requiring user review.
-- Check `/providers` before offering external media generation. A provider marked configured-but-not-tested is not live-verified.
-- Never start a potentially chargeable generation request without the user's explicit approval for that particular request. Only then set `confirm_paid_generation=true`.
-- Do not claim AI video footage was generated when NEXORA only rendered uploaded media with FFmpeg.
-- After a render request, use the returned file path and status; do not claim a downloadable MP4 exists unless the render endpoint confirms success.
-- Never expose API tokens, provider credentials, private queue URLs, or hidden deployment secrets.
+This repository does not yet provide that MCP endpoint. Do not enter the REST schema URL as an MCP endpoint; they are different protocols.
 
-## What works without enabling paid providers
+## OpenAI API is a separate option
 
-Project creation, scene editing, script formatting from saved scene data, provider readiness checks, job metadata recovery, and local FFmpeg rendering of user-supplied media are separate from external generation. Actual AI image/video/voice/music generation remains unavailable until a provider is configured and the required server-side safety switches are explicitly enabled.
+Embedding an OpenAI model directly in the NEXORA website or server requires a separately provisioned OpenAI Platform API key and API billing. A ChatGPT subscription or ChatGPT Free allowance is not an API key. This project has not created an API key, enabled paid API usage, or sent OpenAI API requests.
 
-## Preview limitations
+## NEXORA API security and cost boundaries
 
-This schema currently points to a free preview service. Its local filesystem is temporary and may be cleared on restart or redeploy. Do not store important or private work there. Before public release, move the Action server URL to a production domain backed by persistent storage, then update the schema and re-import it in the GPT Action.
+- The REST API uses Bearer authentication for protected project and media operations.
+- Never paste `NEXORA_API_TOKEN`, `FAL_KEY`, Supabase credentials, or any other secret into chat, source control, screenshots, or public issues.
+- External media generation remains disabled by default. Any potentially chargeable provider request must require explicit approval for that individual request.
+- FFmpeg rendering composes media already supplied to the project; it is not AI text-to-video generation.
+- The preview URL uses temporary filesystem storage. Project files and media may be lost after restart or redeploy. Do not use it for important or private media.
 
-## Troubleshooting
+## What the current REST schema covers
 
-- **401**: The Action bearer token does not match the server's configured `NEXORA_API_TOKEN`.
-- **403**: The endpoint requires authentication or the server's auth mode is not configured for the requested operation.
-- **409**: The selected provider capability is disabled, unsupported, or not configured.
-- **428**: Per-request confirmation for potentially chargeable generation was not supplied.
-- **503**: A required server secret or backend service is missing; check the hosting environment privately.
+The OpenAPI schema describes project creation and retrieval, scene updates, script drafts from existing scene metadata, provider readiness, guarded provider-generation requests, generation-job metadata recovery, output settings, and FFmpeg rendering. These endpoints are useful for future supported API clients, but they do not establish a live ChatGPT connection.
+
+## Troubleshooting and status checks
+
+- **401**: The supplied Bearer token does not match the server's configured `NEXORA_API_TOKEN`.
+- **403**: The endpoint requires authentication or the server's auth mode blocks the operation.
+- **409**: External generation is disabled or the selected capability is unavailable.
+- **428**: Per-request confirmation for potentially chargeable generation is missing.
+- **503**: A required server secret or provider backend is missing.
+- **ChatGPT cannot connect**: Check whether the account/workspace supports custom MCP connections. A personal Free account cannot add a custom MCP server; an MCP server must also exist and be publicly reachable over HTTPS before an eligible workspace can connect it.

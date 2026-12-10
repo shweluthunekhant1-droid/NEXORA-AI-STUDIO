@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -73,3 +74,27 @@ def normalize_audio(source: str | Path, destination: str | Path) -> Path:
     if not dst.is_file() or dst.stat().st_size == 0:
         raise MediaToolError("SoX did not produce an output audio file")
     return dst
+
+
+def optimize_image_bytes(data: bytes, extension: str, max_dimension: int = 2048) -> bytes:
+    """Apply EXIF orientation, metadata stripping, and a size bound to uploaded images.
+
+    If ImageMagick is absent (for example, a minimal local development setup),
+    preserve the already signature-validated original bytes.
+    """
+    suffix = extension.lower().lstrip(".")
+    if suffix not in {"jpg", "png", "webp"}:
+        raise ValueError("Unsupported image extension")
+    binary = shutil.which("magick") or shutil.which("convert")
+    if not binary:
+        return data
+    with tempfile.TemporaryDirectory(prefix="nexora-image-") as temporary:
+        root = Path(temporary)
+        source = root / f"source.{suffix}"
+        destination = root / f"optimized.{suffix}"
+        source.write_bytes(data)
+        convert_image(source, destination, max_dimension=max_dimension)
+        optimized = destination.read_bytes()
+    if not optimized:
+        raise MediaToolError("ImageMagick produced an empty image")
+    return optimized

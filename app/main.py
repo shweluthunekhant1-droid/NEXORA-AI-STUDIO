@@ -700,13 +700,16 @@ def _store_pipeline_media(project_id: str, data: bytes, extension: str, capabili
         raise RuntimeError("Generated media exceeds the private cloud storage per-file limit.")
     if capability == "video":
         content_type = VIDEO_TYPES[extension]
-        storage.upload_object(safe_id, filename, data, content_type)
-        (folder / filename).write_bytes(data)
-        return f"/projects/{safe_id}/video-assets/{filename}"
-    content_type = AUDIO_TYPES[extension]
+        local_path = f"/projects/{safe_id}/video-assets/{filename}"
+    elif capability == "image":
+        content_type = "image/jpeg" if extension == "jpg" else f"image/{extension}"
+        local_path = f"/projects/{safe_id}/assets/{filename}"
+    else:
+        content_type = AUDIO_TYPES[extension]
+        local_path = f"/projects/{safe_id}/audio-assets/{filename}"
     storage.upload_object(safe_id, filename, data, content_type)
     (folder / filename).write_bytes(data)
-    return f"/projects/{safe_id}/audio-assets/{filename}"
+    return local_path
 
 
 def _pipeline_public_view(pipeline: dict) -> dict:
@@ -715,6 +718,10 @@ def _pipeline_public_view(pipeline: dict) -> dict:
         "status": pipeline.get("status"),
         "created_at": pipeline.get("created_at"),
         "script_status": pipeline.get("script_status"),
+        "image_jobs": [
+            {key: item.get(key) for key in ("scene_number", "status", "image_url", "error")}
+            for item in pipeline.get("image_jobs", [])
+        ],
         "video_jobs": [
             {key: item.get(key) for key in ("scene_number", "status", "video_url", "error")}
             for item in pipeline.get("video_jobs", [])
@@ -776,6 +783,7 @@ async def start_open_source_film_pipeline(project_id: str, request: OpenSourceFi
         "status": "processing",
         "created_at": int(time.time()),
         "script_status": "completed",
+        "image_jobs": [],
         "video_jobs": [],
         "voice_status": "queued",
         "music_status": "queued",
@@ -922,14 +930,17 @@ async def poll_open_source_film_pipeline(project_id: str, pipeline_id: str):
             pipeline["errors"].append("Music: " + str(exc)[:200])
 
     save_project(path, project)
+    image_states = [job.get("status") for job in pipeline.get("image_jobs", [])]
     video_states = [job.get("status") for job in pipeline.get("video_jobs", [])]
     all_media_done = (
-        bool(video_states) and all(state == "completed" for state in video_states)
+        bool(image_states) and all(state == "completed" for state in image_states)
+        and bool(video_states) and all(state == "completed" for state in video_states)
         and pipeline.get("voice_status") == "completed"
         and pipeline.get("music_status") == "completed"
     )
     any_media_failed = (
-        any(state == "failed" for state in video_states)
+        any(state == "failed" for state in image_states)
+        or any(state == "failed" for state in video_states)
         or pipeline.get("voice_status") == "failed"
         or pipeline.get("music_status") == "failed"
     )

@@ -265,6 +265,10 @@ async function openProject(id) {
    <input id="image_file_${i}" type="file" accept="image/png,image/jpeg,image/webp" onchange="uploadSceneImage(${i})">
    <div id="image_status_${i}" class="muted">Choose an image for this scene.</div>
    <img id="image_preview_${i}" ${s.image ? `src="${escapeHtml(s.image)}"` : 'hidden'} alt="Scene ${s.scene} preview" style="display:${s.image ? 'block' : 'none'};width:100%;max-height:260px;object-fit:contain;margin-top:12px;border-radius:10px;background:#111;">
+   <label>Scene Video (MP4 / MOV / WebM / MKV · Max 100 MB)</label>
+   <input id="video_file_${i}" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" onchange="uploadSceneVideo(${i})">
+   <div id="video_status_${i}" class="muted">${s.video ? 'Video uploaded. It will be used instead of the scene image.' : 'Optional: upload a video clip for this scene.'}</div>
+   <video id="video_preview_${i}" ${s.video ? `src="${escapeHtml(s.video)}"` : 'hidden'} controls playsinline preload="metadata" style="display:${s.video ? 'block' : 'none'};width:100%;max-height:260px;margin-top:12px;border-radius:10px;background:#111;"></video>
    </div>`
  ).join('');
  $('generation').textContent = JSON.stringify(p.generation,null,2);
@@ -311,6 +315,38 @@ async function uploadSceneImage(index) {
   await loadProjects();
  } catch (e) {
   status.textContent = 'Upload error: ' + e.message;
+ }
+}
+
+async function uploadSceneVideo(index) {
+ const input = $('video_file_' + index);
+ const status = $('video_status_' + index);
+ const preview = $('video_preview_' + index);
+ const file = input.files && input.files[0];
+ if (!file) return;
+ if (file.size > 100 * 1024 * 1024) {
+  status.textContent = 'Video is too large. Maximum size is 100 MB.';
+  input.value = '';
+  return;
+ }
+ status.textContent = 'Uploading video... keep this page open.';
+ try {
+  const card = input.closest('.scene');
+  const sceneNumber = card.dataset.scene;
+  const form = new FormData();
+  form.append('file', file);
+  const result = await api(
+   '/projects/' + encodeURIComponent(activeProjectId) +
+   '/scenes/' + encodeURIComponent(sceneNumber) + '/video',
+   { method:'POST', body:form }
+  );
+  preview.src = result.video_url;
+  preview.style.display = 'block';
+  preview.hidden = false;
+  status.textContent = 'Video uploaded. It will be used instead of the scene image when rendering.';
+  await loadProjects();
+ } catch (e) {
+  status.textContent = 'Video upload error: ' + e.message;
  }
 }
 

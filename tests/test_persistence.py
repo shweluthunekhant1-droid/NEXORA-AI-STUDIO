@@ -30,6 +30,15 @@ class SupabasePersistenceTests(unittest.TestCase):
         self.env.stop()
 
     @patch("app.persistence.urlopen")
+    def test_health_check_reads_database_without_mutation(self, mocked):
+        mocked.return_value = FakeResponse(b"[]")
+        self.assertTrue(persistence.health_check())
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.method, "GET")
+        self.assertIn("select=id", request.full_url)
+        self.assertEqual(request.get_header("Apikey"), "sb_secret_test-secret")
+
+    @patch("app.persistence.urlopen")
     def test_upsert_uses_server_secret_and_conflict_resolution(self, mocked):
         mocked.return_value = FakeResponse()
         persistence.save_project({"id": "project-1", "title": "Test", "idea": "Idea"})

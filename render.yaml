@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nexora-ai-studio-preview
+    runtime: python
+    plan: free
+    region: singapore
+    branch: feature/scene-image-upload
+    buildCommand: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: NEXORA_REQUIRE_AUTH
+        value: "true"
+      - key: NEXORA_COOKIE_SECURE
+        value: "true"
+      - key: NEXORA_API_TOKEN
+        generateValue: true
+      - key: NEXORA_ENABLE_EXTERNAL_PROVIDERS
+        value: "false"
+      - key: NEXORA_DATA_DIR
+        value: /tmp/nexora-data

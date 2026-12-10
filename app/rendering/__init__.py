@@ -62,7 +62,7 @@ def run_ffmpeg(command):
     return result
 
 
-def render_project(project_id, include_audio=True, style="cinematic"):
+def render_project(project_id, include_audio=True, style="cinematic", burn_subtitles=False):
     safe_id = str(uuid.UUID(project_id))
     source = PROJECTS / f"{safe_id}.json"
     if not source.is_file():
@@ -96,7 +96,11 @@ def render_project(project_id, include_audio=True, style="cinematic"):
         background, accent = PALETTES[index % len(PALETTES)]
 
         text_file = work / f"scene_{index + 1}.txt"
+        subtitle_file = work / f"subtitle_{index + 1}.txt"
         clip = work / f"scene_{index + 1}.mp4"
+
+        subtitle_line = str(scene.get("subtitle_text") or visual).strip()
+        subtitle_file.write_text(subtitle_line, encoding="utf-8")
 
         text_file.write_text(
             f"NEXORA AI STUDIO\nSCENE {number:02d}\n"
@@ -143,8 +147,17 @@ def render_project(project_id, include_audio=True, style="cinematic"):
             f"drawtext=fontfile={font}:textfile={text_file}:"
             "expansion=none:fontcolor=white:fontsize=38:"
             "line_spacing=18:x=(w-text_w)/2:y=(h-text_h)/2:"
-            "box=1:boxcolor=black@0.45:boxborderw=32,"
-            f"fade=t=in:st=0:d={fade_duration},"
+            "box=1:boxcolor=black@0.45:boxborderw=32"
+        )
+        if burn_subtitles:
+            vf += (
+                f",drawtext=fontfile={font}:textfile={subtitle_file}:"
+                "expansion=none:fontcolor=white:fontsize=30:"
+                "line_spacing=8:x=(w-text_w)/2:y=h-text_h-64:"
+                "box=1:boxcolor=black@0.78:boxborderw=16"
+            )
+        vf += (
+            f",fade=t=in:st=0:d={fade_duration},"
             f"fade=t=out:st={fade_out_start}:d={fade_duration}"
         )
 

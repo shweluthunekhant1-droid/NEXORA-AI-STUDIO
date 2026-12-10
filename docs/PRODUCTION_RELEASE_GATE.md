@@ -26,7 +26,7 @@
 | Area | Current state | Required evidence |
 |---|---|---|
 | Hosting | Render Free preview; current deploy is live | Approved production hosting, durable storage, capacity, domain and uptime plan |
-| AI providers | fal queue adapter covers image/video/voice/music; provider registry now advertises only fal; no `FAL_KEY`; both switches remain off | Verify branch CI, then only after adult account-owner review configure server-side credentials and complete separate deliberate tests for each capability |
+| AI providers | fal queue adapter covers image/video/voice/music; registry advertises only fal; no `FAL_KEY`; both switches remain off; branch CI #231 passed | Only after adult account-owner review configure server-side credentials and complete separate deliberate tests for each capability |
 | Storage / Backup | Supabase private bucket exists; Render still uses ephemeral filesystem because server secret is not configured | Enable Supabase metadata/media storage; verify upload/download, schedule off-platform backup and pass isolated restore drill |
 | Identity | Supabase Auth and owner-scoped code deployed in preview; shared-token mode remains active | Configure server-only secret and SMTP/Auth settings; complete two-account live isolation, recovery, refresh and logout tests |
 | Rate limiting | In-process limits | Shared/distributed edge limits and concurrency controls |
@@ -66,5 +66,6 @@ Branch: `feature/provider-integration-readiness-fix` (not deployed and not merge
 - `.env.example` explicitly keeps both external-provider and paid-generation switches false and uses fal as the example Voice provider.
 - Studio readiness now reads the top-level `external_generation_enabled` field returned by `GET /providers`. The generation API repeats the provider readiness check after project lookup, preserving project ownership/404 behavior.
 - Queue submit and poll responses reject unknown lifecycle states. A fal `COMPLETED` response carrying an error is retained as a failed job and does not trigger an unnecessary result fetch.
-- Mocked tests cover the new readiness and queue-state guards. These tests do not call fal or prove that provider credentials work.
+- GitHub Actions NEXORA Python CI run #231 passed on commit `6ef7c36a8684b8d4ba4c71bbfc228a6f0238250b`: 114 unit tests passed, 4 environment-dependent tests were skipped, Studio UI contract/JavaScript checks passed, and the PostgreSQL owner migration check passed.
+- Mocked tests cover successful fal queue submit parsing, invalid queue states, completed-job errors, provider-selection rejection, and the Studio readiness property. These tests do not call fal or prove that provider credentials work.
 - Live generation remains unverified because the preview has no configured `FAL_KEY`. Do not enable paid generation or deploy this branch as production based on code tests alone.

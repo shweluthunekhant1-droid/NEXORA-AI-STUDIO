@@ -19,6 +19,12 @@ Android/Termux-first multi-agent media production workspace.
 - Selectable visual treatments: cinematic, documentary, clean, trailer, anime-colour treatment, and noir.
 - Per-scene independent subtitle text and voiceover script fields, with user-selected language tags.
 
+## Authentication and private deployment
+
+The Docker image enables authentication by default. Set `NEXORA_API_TOKEN` in the hosting platform's secret/environment settings to a randomly generated secret of at least 32 characters before starting the container. The Dashboard exchanges this token for a 12-hour `HttpOnly`, `SameSite=Strict`, `Secure` session cookie; the token is not written to browser storage. Keep HTTPS enabled and never place the token in source control, URLs, screenshots, or public issue reports. `/health`, `/`, and `/studio` remain reachable for platform checks and to load the sign-in screen; project, agent, provider, media, and render APIs require authentication. API documentation is disabled in the protected container. For local development, authentication remains off unless `NEXORA_REQUIRE_AUTH=true` is set.
+
+Authentication is only one security layer. Before public production use, add and verify rate limits, per-user/project storage quotas, upload lifecycle cleanup, backup/restore, and a privacy/security review. Do not treat the single shared access token as multi-user account management.
+
 ## Container deployment (persistent storage required)
 
 A Dockerfile is included for a Linux host that supports Docker and a persistent writable volume. The container installs FFmpeg and multilingual fonts, listens on the platform-provided `PORT`, and runs as a non-root user.

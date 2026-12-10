@@ -977,6 +977,8 @@ def create_audio_export(project_id: str):
             "file": f"/audio-renders/{project_id}",
             "size_bytes": output.stat().st_size
         }
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except RuntimeError as exc:

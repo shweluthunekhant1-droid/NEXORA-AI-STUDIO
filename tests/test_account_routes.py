@@ -88,6 +88,15 @@ class SupabaseAccountRouteTests(unittest.TestCase):
         self.assertTrue(any("nexora_access=" in item and "httponly" in item.lower() for item in cookies))
         self.assertTrue(any("nexora_refresh=" in item and "httponly" in item.lower() for item in cookies))
 
+    def test_cross_origin_state_change_is_rejected_in_account_mode(self):
+        response = self.client.post(
+            "/auth/recover",
+            headers={"Origin": "https://attacker.example"},
+            json={"email": "user@example.com"}
+        )
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertIn("Cross-origin", response.text)
+
     @patch("app.main.identity.validate_access_token", return_value="ordinary-user")
     def test_admin_routes_reject_non_allowlisted_accounts(self, validate):
         self.client.cookies.set("nexora_access", "access-token")

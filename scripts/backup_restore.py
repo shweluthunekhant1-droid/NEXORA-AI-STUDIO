@@ -7,8 +7,8 @@ Usage:
 """
 import argparse
 import hashlib
+import io
 import json
-import os
 import shutil
 import tarfile
 import tempfile
@@ -48,7 +48,7 @@ def create_backup(source: Path, archive: Path) -> dict:
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, "w:gz") as bundle:
         manifest_bytes = _json_bytes(manifest)
-        bundle.addfile(_manifest_info(len(manifest_bytes)), __import__("io").BytesIO(manifest_bytes))
+        bundle.addfile(_manifest_info(len(manifest_bytes)), io.BytesIO(manifest_bytes))
         for item in files:
             path = source / item["path"]
             bundle.add(path, arcname=f"data/{item['path']}", recursive=False)
@@ -120,8 +120,8 @@ def restore_backup(archive: Path, destination: Path) -> dict:
     archive = archive.expanduser().resolve()
     destination = destination.expanduser().resolve()
     verified = verify_backup(archive)
-    if destination.exists() and any(destination.iterdir()):
-        raise ValueError("Restore destination must not exist or must be empty")
+    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+        raise ValueError("Restore destination must not exist or must be an empty directory")
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".nexora-restore-", dir=destination.parent))
     try:

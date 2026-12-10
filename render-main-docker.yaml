@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: nexora-ai-studio
+    name: NEXORA-AI-STUDIO
     runtime: docker
     plan: free
     region: singapore

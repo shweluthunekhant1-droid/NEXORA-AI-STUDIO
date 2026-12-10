@@ -19,6 +19,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import render_project, render_audio_mix
 from app.providers import provider_status
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
+from app import persistence
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("NEXORA_DATA_DIR", str(ROOT / "data"))).expanduser()
@@ -181,7 +182,23 @@ def project_path(project_id: str) -> Path:
     return PROJECTS / f"{safe_id}.json"
 
 
+def _write_project_cache(path: Path, project):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
+
+
 def read_project(path: Path):
+    if persistence.supabase_enabled():
+        try:
+            project = persistence.get_project(path.stem)
+        except persistence.PersistenceError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        _write_project_cache(path, project)
+        return project
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Project not found")
     try:
@@ -191,12 +208,12 @@ def read_project(path: Path):
 
 
 def save_project(path: Path, project):
-    temp = path.with_suffix(".tmp")
-    temp.write_text(
-        json.dumps(project, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
-    temp.replace(path)
+    if persistence.supabase_enabled():
+        try:
+            persistence.save_project(project)
+        except persistence.PersistenceError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+    _write_project_cache(path, project)
 
 
 class ProjectRequest(BaseModel):
@@ -227,6 +244,15 @@ def agents():
 
 @app.get("/projects")
 def list_projects():
+    if persistence.supabase_enabled():
+        try:
+            result = persistence.list_projects()
+        except persistence.PersistenceError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        for project in result:
+            if project.get("id"):
+                _write_project_cache(project_path(project["id"]), project)
+        return result
     result = []
     for file in PROJECTS.glob("*.json"):
         try:
@@ -260,7 +286,8 @@ def providers():
 def system_status():
     return {
         "api": "ready",
-        "project_storage": "ready",
+        "project_storage": "supabase" if persistence.supabase_enabled() else "filesystem",
+        "project_assets": "local_filesystem",
         "agent_manager": "ready",
         "provider_hub": provider_status(),
         "video_rendering": "ffmpeg_local",

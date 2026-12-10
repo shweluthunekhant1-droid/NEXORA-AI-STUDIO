@@ -60,7 +60,7 @@ def upload_object(project_id, filename, data, content_type):
         data=data,
         headers={
             "apikey": key,
-            "Authorization": "Bearer " + key,
+            **({"Authorization": "Bearer " + key} if not key.startswith("sb_secret_") else {}),
             "Content-Type": content_type,
             "x-upsert": "true",
         },
@@ -91,7 +91,10 @@ def download_object(project_id, filename):
     )
     request = Request(
         url,
-        headers={"apikey": key, "Authorization": "Bearer " + key},
+        headers={
+            "apikey": key,
+            **({"Authorization": "Bearer " + key} if not key.startswith("sb_secret_") else {}),
+        },
         method="GET",
     )
     try:

@@ -15,7 +15,7 @@ The personal Supabase project is provisioned in the Singapore region on the quot
 ## Project metadata adapter
 
 The FastAPI backend now has an opt-in Supabase PostgREST adapter for project JSON:
-- Set `NEXORA_STORAGE_BACKEND=supabase`, `SUPABASE_URL`, and server-only `SUPABASE_SECRET_KEY`.
+- Set `NEXORA_STORAGE_BACKEND=supabase`, `SUPABASE_URL`, server-only `SUPABASE_SECRET_KEY`, and (optionally) `SUPABASE_STORAGE_BUCKET=nexora-private`.
 - Create, list, read and update project records through `public.nexora_projects`.
 - The secret key is used only in server-side Python requests; it is never sent to dashboard JavaScript.
 - Cloud mode fails closed on missing credentials or REST errors instead of silently pretending that local-only writes succeeded.
@@ -25,15 +25,15 @@ Before enabling cloud mode, confirm that `nexora_projects` is exposed to the Dat
 
 ## Important remaining limitation
 
-Only project metadata/JSON is synchronized to Supabase in this increment. Uploaded images, videos, audio, and rendered exports still use the configured local filesystem; the private Storage bucket is provisioned but not yet connected to upload/download routes. This is not yet a full cloud backup or multi-device media sync. Do not deploy Supabase mode until server secrets and Data API exposure have been configured and the live create/read/update/list smoke test has passed.
+Project metadata/JSON and uploaded image/video/audio assets now have opt-in Supabase adapters. Uploads go to the private bucket under a per-project object prefix; project reads materialize missing media into the local renderer workspace. Rendered exports remain on the configured local filesystem. This is not yet a full cloud backup or multi-device export sync. Do not deploy Supabase mode until server secrets, Data API exposure, and the live create/read/update/list plus private media upload/download smoke tests have passed.
 
 ## Next integration steps
 
 1. Configure server-only environment variables and verify live Data API table exposure.
 2. Run a live project create/read/update/list smoke test against the personal Supabase project.
-3. Implement private Storage upload/download for image/video/audio, enforcing the 50 MiB object ceiling.
-4. Store private object paths in project metadata and support render-time media materialization.
-5. Add integration tests for object upload/download, auth denial, quota handling and cleanup.
+3. Run a live private Storage upload/download smoke test for image, video and audio, enforcing the 50 MiB object ceiling.
+4. Add cloud deletion/cleanup and synchronize rendered exports if multi-device export access is required.
+5. Add live integration tests for object upload/download, auth denial, quota handling and cleanup.
 6. Run Supabase security/performance advisors and a restore/export drill before relying on cloud data.
 
 ## Free-tier operating notes

@@ -49,6 +49,20 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Open `http://127.0.0.1:8000/studio`.
 
+
+## ChatGPT integration status
+
+NEXORA currently exposes a REST API described by an OpenAPI schema. **It is not yet connected to a ChatGPT account, and this repository does not yet contain a remote MCP server.** The schema is an API contract for future supported clients; it is not a working ChatGPT Action by itself.
+
+- Preview schema: `https://nexora-provider-readiness-preview.onrender.com/openapi-chatgpt.yaml`
+- The preview uses temporary filesystem storage; projects and media may disappear after restart or redeploy. It is not production storage.
+- ChatGPT personal Free accounts cannot create new custom GPTs. OpenAI documents custom MCP server connections for Business and Enterprise/Edu workspaces on ChatGPT web, not personal Free accounts or mobile. Custom GPT Actions are also scheduled for retirement on 2026-12-11.
+- Therefore, do not describe this REST schema as a completed ChatGPT connection. A supported future integration would require a remote MCP server plus an eligible ChatGPT workspace and its authorized connection workflow.
+- Embedding an OpenAI model directly in the NEXORA website is a separate OpenAI Platform API integration with separate API billing; it is not included and no API key is created here.
+- External media generation remains disabled by default. Never enable paid generation without explicit, per-request user approval.
+
+See [docs/CHATGPT_ACTIONS_SETUP.md](docs/CHATGPT_ACTIONS_SETUP.md) for the verified limitations and future connection paths.
+
 ## Agent workflow API
 - `POST /projects/{project_id}/agents/run` validates scenes, checks FFmpeg availability, records agent readiness, and saves the workflow report.
 - `GET /projects/{project_id}/workflow` returns the latest saved report.

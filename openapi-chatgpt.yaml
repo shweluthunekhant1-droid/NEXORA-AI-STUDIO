@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
-  title: NEXORA AI STUDIO API
+  title: NEXORA AI STUDIO REST API
   version: 0.3.1
   description: >-
-    Authenticated API for managing NEXORA projects, drafting scripts,
-    checking production workflows, and rendering videos from supplied media.
-    Rendering currently uses local FFmpeg; this API does not claim to generate
-    original AI video footage.
+    REST API contract for NEXORA AI STUDIO. This schema does not itself
+    connect a ChatGPT account, and the repository does not currently expose
+    a remote MCP server. It can support future eligible API clients.
+    NEXORA provides project storage and media workflows. Local FFmpeg
+    rendering is not itself AI video generation.
 servers:
-  - url: https://nexora-ai-studio.onrender.com
-    description: NEXORA Render service
+  - url: https://nexora-provider-readiness-preview.onrender.com
+    description: NEXORA provider-readiness preview; temporary storage only
 security:
   - bearerAuth: []
 paths:
@@ -276,6 +277,25 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           description: Provider status request failed
+  /projects/{project_id}/generation-jobs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProviderGenerationJobs
+      summary: Restore recent media generation jobs for a project
+      description: Returns safe job metadata and saved media references only; never returns provider queue URLs or credentials.
+      responses:
+        '200':
+          description: Recent provider jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Server authentication is required
+        '404':
+          $ref: '#/components/responses/NotFound'
   /projects/{project_id}/output-settings:
     parameters:
       - $ref: '#/components/parameters/ProjectId'

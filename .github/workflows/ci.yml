@@ -3,7 +3,8 @@ name: NEXORA Python CI
 on:
   push:
     branches:
-      - "**"
+      - main
+      - feature/provider-integration-readiness-fix
   pull_request:
     branches:
       - "**"

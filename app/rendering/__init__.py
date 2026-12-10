@@ -20,6 +20,39 @@ PALETTES = [
 ]
 
 
+def _resolve_font(language="en"):
+    """Prefer an installed font with glyph coverage for the requested language."""
+    tag = str(language or "en").strip().lower().split("-", 1)[0]
+    if not re.fullmatch(r"[a-z]{2,3}", tag):
+        tag = "en"
+
+    for pattern in (f":lang={tag}", "DejaVu Sans"):
+        try:
+            match = subprocess.run(
+                ["fc-match", "-f", "%{file}", pattern],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        candidate = match.stdout.strip()
+        if match.returncode == 0 and candidate and Path(candidate).is_file():
+            return candidate
+
+    raise RuntimeError(
+        f"No usable font found for language '{tag}'. Install fontconfig and a font "
+        "with the required script coverage (DejaVu Sans is the fallback)."
+    )
+
+
+def _track_volume(track_name, has_voiceover):
+    if track_name == "voiceover":
+        return "1.0"
+    return "0.18" if has_voiceover else "1.0"
+
+
 def run_ffmpeg(command):
     result = subprocess.run(
         command, capture_output=True, text=True, timeout=240
@@ -43,13 +76,11 @@ def render_project(project_id, include_audio=True, style="cinematic"):
     if not scenes:
         raise RuntimeError("Project has no scenes")
 
-    font_match = subprocess.run(
-        ["fc-match", "-f", "%{file}", "DejaVuSans"],
-        capture_output=True, text=True
-    )
-    font = font_match.stdout.strip()
-    if not font or not Path(font).is_file():
-        raise RuntimeError("DejaVuSans font not found")
+    output_settings = project.get("output_settings") or {}
+    requested_language = output_settings.get("subtitle_language", "same")
+    if requested_language in (None, "", "same"):
+        requested_language = project.get("language", "en")
+    font = _resolve_font(requested_language)
 
     EXPORTS.mkdir(parents=True, exist_ok=True)
     work = EXPORTS / ".render_work" / safe_id
@@ -188,10 +219,11 @@ def render_project(project_id, include_audio=True, style="cinematic"):
         filters = []
         labels = []
         command = ["ffmpeg", "-y", "-i", str(silent_output)]
+        has_voiceover = any(name == "voiceover" for name, _ in resolved_audio)
         for input_index, (track_name, audio_path) in enumerate(resolved_audio, start=1):
             command.extend(["-i", str(audio_path)])
             label = f"track{input_index}"
-            volume = "1.0" if track_name == "voiceover" else "0.18"
+            volume = _track_volume(track_name, has_voiceover)
             filters.append(
                 f"[{input_index}:a]aresample=async=1:first_pts=0,"
                 f"volume={volume},apad,atrim=duration={total_duration}[{label}]"
@@ -251,10 +283,11 @@ def render_audio_mix(project_id):
     command = ["ffmpeg", "-y"]
     filters = []
     labels = []
+    has_voiceover = any(name == "voiceover" for name, _ in resolved)
     for input_index, (track_name, audio_path) in enumerate(resolved):
         command.extend(["-i", str(audio_path)])
         label = f"track{input_index}"
-        volume = "1.0" if track_name == "voiceover" else "0.18"
+        volume = _track_volume(track_name, has_voiceover)
         filters.append(
             f"[{input_index}:a]aresample=async=1:first_pts=0,"
             f"volume={volume}[{label}]"

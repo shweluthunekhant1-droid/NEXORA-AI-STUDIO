@@ -1163,6 +1163,12 @@ async def start_provider_generation(project_id: str, capability: Literal["image"
         raise HTTPException(status_code=409, detail="External providers are disabled. Configure both provider safety switches first.")
     if not request.confirm_paid_generation:
         raise HTTPException(status_code=428, detail="Explicit per-request paid-generation confirmation is required.")
+    path = project_path(project_id)
+    project = read_project(path)
+    if request.scene_number is not None and not any(
+        int(scene.get("scene", 0)) == request.scene_number for scene in project.get("scenes", [])
+    ):
+        raise HTTPException(status_code=404, detail="Scene not found.")
     readiness = provider_status()
     capability_readiness = readiness.get("capabilities", {}).get(capability, {})
     if (
@@ -1174,12 +1180,6 @@ async def start_provider_generation(project_id: str, capability: Literal["image"
             status_code=409,
             detail="The selected generation capability is not configured with the implemented fal provider.",
         )
-    path = project_path(project_id)
-    project = read_project(path)
-    if request.scene_number is not None and not any(
-        int(scene.get("scene", 0)) == request.scene_number for scene in project.get("scenes", [])
-    ):
-        raise HTTPException(status_code=404, detail="Scene not found.")
     try:
         payload = fal_queue.build_input(capability, request.prompt, request.image_url, request.duration_seconds)
         submitted = await fal_queue.submit(capability, payload)

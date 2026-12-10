@@ -715,6 +715,13 @@ async function openProject(id) {
    openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
   }
  }
+ const openImageScene = $('openImageScene');
+ if (openImageScene) {
+  openImageScene.replaceChildren(new Option('Choose a scene', ''));
+  for (const scene of (p.scenes || [])) {
+   openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
+  }
+ }
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
  await loadScriptDraft();

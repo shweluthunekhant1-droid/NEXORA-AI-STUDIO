@@ -160,6 +160,25 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
   <h2 id="projectTitle">ဇာတ်လမ်းအသေးစိတ်</h2>
   <p id="projectIdea" class="muted"></p>
   <div id="scenes"></div>
+  <div class="agent" id="openSourceAiPanel" style="margin:14px 0;border-color:rgba(75,180,140,.4)">
+   <strong style="color:var(--green)">Open-source AI · Script + Image</strong>
+   <p class="muted">ကိုယ်ပိုင် Server မှ Ollama / ComfyUI ချိတ်ထားပါက အသုံးပြုနိုင်သည်။ Public API သို့မဟုတ် Paid fallback မရှိပါ။</p>
+   <label>Story idea · Script AI</label>
+   <textarea id="openScriptIdea" maxlength="3000" placeholder="Describe the story you want to create..."></textarea>
+   <label>Script language</label>
+   <input id="openScriptLanguage" maxlength="35" value="English">
+   <button type="button" onclick="generateOpenSourceScript()">Generate Script Draft</button>
+   <div id="openScriptStatus" class="muted" role="status">Ollama endpoint မချိတ်ရသေးပါက အသုံးမပြုနိုင်ပါ။</div>
+   <pre id="openScriptResult" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+   <label>Scene number · Image AI</label>
+   <select id="openImageScene"><option value="">Choose a scene</option></select>
+   <label>Image prompt</label>
+   <textarea id="openImagePrompt" maxlength="3000" placeholder="Describe the visual for this scene..."></textarea>
+   <button type="button" onclick="queueOpenSourceImage()">Generate Scene Image</button>
+   <button type="button" class="secondary" id="openImagePoll" onclick="pollOpenSourceImage()" disabled>Check Image Status</button>
+   <div id="openImageStatus" class="muted" role="status">ComfyUI endpoint မချိတ်ရသေးပါက အသုံးမပြုနိုင်ပါ။</div>
+   <img id="openImagePreview" alt="Generated scene image" hidden style="max-width:100%;border-radius:12px;margin-top:10px">
+  </div>
   <div class="agent" id="aiGenerationPanel" style="margin:14px 0;border-color:rgba(167,139,250,.35)">
    <strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong>
    <p class="muted">Image, video, voice နှင့် music ကို server-side provider မှ ဖန်တီးနိုင်ရန်။ Provider key နှင့် billing ခွင့်ပြုချက် မပြည့်စုံပါက request မပို့ပါ။ Request တစ်ကြိမ်စီအတွက် ကုန်ကျနိုင်ကြောင်း အတည်ပြုရန် လိုအပ်သည်။</p>
@@ -281,6 +300,11 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <div class="agent"><strong>AI ဗီဒီယိုဖန်တီးမှု</strong><span class="muted" id="provider_video">Checking provider status...</span></div>
    <div class="agent"><strong>AI အသံဖန်တီးမှု</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
    <div class="agent"><strong>AI သီချင်းဖန်တီးမှု</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
+  </div>
+  <div class="agent" style="margin-top:14px">
+   <strong>Open-source Engine Catalog · အခမဲ့မူရင်း AI Engine များ</strong>
+   <p class="muted">စာရင်းတွင်ပါဝင်ခြင်းသည် ချိတ်ဆက်ပြီး အသုံးပြုနိုင်ပြီဟု မဆိုလိုပါ။ GPU/Server နှင့် Model License ကို စစ်ဆေးရပါမည်။</p>
+   <div id="openSourceEngineStatus" class="muted" role="status" aria-live="polite">Engine catalog ကို စစ်ဆေးနေသည်...</div>
   </div>
  </details>
  <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.1</p>
@@ -437,11 +461,38 @@ async function load() {
  }
 }
 
+async function loadOpenSourceEngines() {
+ const node = $('openSourceEngineStatus');
+ if (!node) return;
+ try {
+  const result = await api('/engines');
+  const labels = {script:'Script',image:'Image',video:'Video',voice:'Voice',music:'Music'};
+  const rows = [];
+  for (const [key, item] of Object.entries(result.capabilities || {})) {
+   const engines = Array.isArray(item.engines) ? item.engines : [];
+   if (!engines.length) {
+    rows.push(labels[key] + ': ' + (item.status || 'not selected'));
+    continue;
+   }
+   for (const engine of engines) {
+    const status = engine.status === 'endpoint_configured_not_tested'
+     ? (engine.configuration_complete ? 'Configuration present · not tested' : 'Endpoint present · configuration incomplete')
+     : 'Catalog only · not connected';
+    rows.push(labels[key] + ': ' + engine.name + ' — ' + status);
+   }
+  }
+  node.textContent = rows.join(' | ') + ' | No model downloads or paid calls are made by this catalog.';
+ } catch (e) {
+  node.textContent = 'Open-source engine catalog unavailable: ' + e.message;
+ }
+}
+
 async function loadProviders() {
  try {
   const result = await api('/providers');
   latestProviders = result;
   updateDashboardMetrics();
+  await loadOpenSourceEngines();
   for (const [name, item] of Object.entries(result.capabilities || {})) {
    const node = $('provider_' + name);
    if (!node) continue;
@@ -628,6 +679,9 @@ async function openProject(id) {
  activeProjectId = p.id;
  activeProjectLanguage = p.language || 'und';
  $('projectIdea').textContent = p.idea;
+ const latestOpenScript = (p.ai_script_drafts || []).slice(-1)[0];
+ $('openScriptResult').textContent = latestOpenScript ? latestOpenScript.text : '';
+ $('openScriptStatus').textContent = latestOpenScript ? 'Saved script draft loaded from this project.' : 'Ollama endpoint မချိတ်ရသေးပါက အသုံးမပြုနိုင်ပါ။';
  $('scenes').innerHTML = p.scenes.map((s,i) =>
   `<div class="scene" data-scene="${s.scene}">
    <strong>Scene ${s.scene}</strong>
@@ -656,6 +710,13 @@ async function openProject(id) {
  for (const scene of (p.scenes || [])) {
   const option = new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene));
   sceneSelect.appendChild(option);
+ }
+ const openImageScene = $('openImageScene');
+ if (openImageScene) {
+  openImageScene.replaceChildren(new Option('Choose a scene', ''));
+  for (const scene of (p.scenes || [])) {
+   openImageScene.appendChild(new Option('Scene ' + scene.scene + ' · ' + (scene.purpose || 'Untitled'), String(scene.scene)));
+  }
  }
  $('generation').textContent = JSON.stringify(p.generation,null,2);
  await loadWorkflow();
@@ -701,6 +762,64 @@ function updateGenerationFields() {
  const capability = $('generationCapability').value;
  $('generationVideoFields').hidden = capability !== 'video';
  $('generationMusicFields').hidden = capability !== 'music';
+}
+
+let openSourceImageRequestId = null;
+
+async function generateOpenSourceScript() {
+ if (!activeProjectId) return;
+ const idea = $('openScriptIdea').value.trim();
+ const language = $('openScriptLanguage').value.trim() || 'English';
+ if (idea.length < 8) { $('openScriptStatus').textContent = 'ဇာတ်လမ်းအကြံဉာဏ် အနည်းဆုံး ၈ လုံး ထည့်ပါ။'; return; }
+ $('openScriptStatus').textContent = 'Ollama က ဇာတ်ညွှန်းရေးနေသည်...';
+ try {
+  const result = await api('/projects/' + activeProjectId + '/ai/script', {
+   method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({idea,language})
+  });
+  $('openScriptResult').textContent = result.draft.text;
+  $('openScriptStatus').textContent = 'Script draft ကို Project ထဲ သိမ်းပြီးပါပြီ။';
+ } catch (e) {
+  $('openScriptStatus').textContent = 'Script AI မအောင်မြင်ပါ: ' + e.message;
+ }
+}
+
+async function queueOpenSourceImage() {
+ if (!activeProjectId) return;
+ const scene = Number($('openImageScene').value);
+ const prompt = $('openImagePrompt').value.trim();
+ if (!scene || prompt.length < 3) { $('openImageStatus').textContent = 'Scene နှင့် Prompt ဖြည့်ပါ။'; return; }
+ $('openImageStatus').textContent = 'ComfyUI image queue ထဲ ပို့နေသည်...';
+ try {
+  const result = await api('/projects/' + activeProjectId + '/ai/image', {
+   method:'POST', headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({scene_number:scene,prompt})
+  });
+  openSourceImageRequestId = result.request_id;
+  $('openImagePoll').disabled = false;
+  $('openImageStatus').textContent = 'Image job queued · ' + result.request_id;
+ } catch (e) {
+  $('openImageStatus').textContent = 'Image AI မအောင်မြင်ပါ: ' + e.message;
+ }
+}
+
+async function pollOpenSourceImage() {
+ if (!activeProjectId || !openSourceImageRequestId) return;
+ $('openImageStatus').textContent = 'ComfyUI output ကို စစ်ဆေးနေသည်...';
+ try {
+  const result = await api('/projects/' + activeProjectId + '/ai/image/' + openSourceImageRequestId);
+  if (result.status === 'completed') {
+   $('openImageStatus').textContent = 'Image ထွက်ရှိပြီး Scene ထဲ သိမ်းပြီးပါပြီ။';
+   $('openImagePreview').src = result.image_url;
+   $('openImagePreview').hidden = false;
+   $('openImagePoll').disabled = true;
+   await loadProjects();
+  } else {
+   $('openImageStatus').textContent = 'Image processing လုပ်နေဆဲပါ။ ခဏနေရင် ပြန်စစ်ပါ။';
+  }
+ } catch (e) {
+  $('openImageStatus').textContent = 'Image status မရပါ: ' + e.message;
+ }
 }
 
 async function startProviderGeneration() {

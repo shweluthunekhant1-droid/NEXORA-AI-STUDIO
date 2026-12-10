@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: NEXORA-AI-STUDIO
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feature/scene-image-upload
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true

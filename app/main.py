@@ -21,8 +21,14 @@ from pydantic import BaseModel, Field
 from app.agents.core import AGENTS, create_plan, run_agent_workflow
 from app.agents.script import build_script, to_srt
 from app.dashboard import router as dashboard_router
-from app.rendering import render_project, render_audio_mix
+from app.rendering import (
+    render_project, render_audio_mix, build_render_readiness, verify_rendered_video,
+)
 from app.providers import provider_status, fal_queue
+from app.providers.open_source_catalog import open_source_engine_status
+from app.providers.open_source_adapters import (
+    OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
+)
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -75,6 +81,8 @@ def enforce_project_quota(project_id: str, incoming_bytes: int) -> None:
 def _rate_limit_for_path(path: str) -> tuple[int, str]:
     if path.startswith("/auth/"):
         return 10, "auth"
+    if "/ai/" in path:
+        return 3, "open_source_ai"
     if path.startswith("/admin/"):
         return 3, "admin"
     if "/generation/" in path:
@@ -542,6 +550,135 @@ def providers():
     return provider_status()
 
 
+@app.get("/engines")
+def open_source_engines():
+    """Return open-source engine candidates without probing or executing them."""
+    return open_source_engine_status()
+
+class OpenSourceScriptRequest(BaseModel):
+    idea: str = Field(min_length=8, max_length=3000)
+    language: str = Field(default="English", min_length=2, max_length=35)
+
+
+class OpenSourceImageRequest(BaseModel):
+    scene_number: int = Field(ge=1, le=100)
+    prompt: str = Field(min_length=3, max_length=3000)
+
+
+@app.post("/projects/{project_id}/ai/script")
+async def generate_open_source_script(project_id: str, request: OpenSourceScriptRequest):
+    """Generate a script draft using an operator-owned Ollama endpoint."""
+    path = project_path(project_id)
+    project = read_project(path)
+    try:
+        result = await generate_script(request.idea, request.language)
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    draft = {
+        "id": uuid.uuid4().hex,
+        "engine": "ollama",
+        "model": result["model"],
+        "language": request.language,
+        "idea": request.idea,
+        "text": result["text"],
+        "status": "generated",
+        "created_at": int(time.time()),
+    }
+    drafts = project.setdefault("ai_script_drafts", [])
+    drafts.append(draft)
+    project["ai_script_drafts"] = drafts[-10:]
+    project["status"] = "edited"
+    save_project(path, project)
+    return {"status": "generated", "draft": draft}
+
+
+@app.post("/projects/{project_id}/ai/image")
+async def queue_open_source_image(project_id: str, request: OpenSourceImageRequest):
+    """Queue a scene image on an operator-configured ComfyUI server."""
+    path = project_path(project_id)
+    project = read_project(path)
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == request.scene_number), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    try:
+        prompt_id = await submit_comfy_image(request.prompt)
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    request_id = uuid.uuid4().hex
+    job = {
+        "request_id": request_id,
+        "provider_prompt_id": prompt_id,
+        "engine": "comfyui",
+        "capability": "image",
+        "scene_number": request.scene_number,
+        "status": "queued",
+        "created_at": int(time.time()),
+    }
+    jobs = project.setdefault("open_source_jobs", [])
+    jobs.append(job)
+    project["open_source_jobs"] = jobs[-30:]
+    save_project(path, project)
+    return {"status": "queued", "request_id": request_id, "engine": "comfyui"}
+
+
+@app.get("/projects/{project_id}/ai/image/{request_id}")
+async def check_open_source_image(project_id: str, request_id: str):
+    """Poll ComfyUI and save a completed image into the selected scene."""
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
+        raise HTTPException(status_code=400, detail="Invalid image job ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((item for item in project.get("open_source_jobs", [])
+                if item.get("request_id") == request_id and item.get("capability") == "image"), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Open-source image job not found.")
+    if job.get("status") == "completed":
+        return {"status": "completed", "request_id": request_id, "image_url": job.get("image_url")}
+    try:
+        output = await get_comfy_image(job.get("provider_prompt_id", ""))
+        if output is None:
+            return {"status": "queued", "request_id": request_id, "message": "ComfyUI is still processing the image."}
+        extension, data = output
+        data = optimize_image_bytes(data, extension, max_dimension=2048)
+    except OpenSourceAdapterError as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc)[:300]
+        save_project(path, project)
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    except MediaToolError:
+        job["status"] = "failed"
+        job["error"] = "Generated image processing failed."
+        save_project(path, project)
+        raise HTTPException(status_code=422, detail="Generated image processing failed.") from None
+
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    content_type = "image/jpeg" if extension == "jpg" else f"image/{extension}"
+    try:
+        storage.upload_object(safe_id, filename, data, content_type)
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    (folder / filename).write_bytes(data)
+    image_url = f"/projects/{safe_id}/assets/{filename}"
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
+    scene["image"] = image_url
+    job["status"] = "completed"
+    job["image_url"] = image_url
+    job["size_bytes"] = len(data)
+    save_project(path, project)
+    return {"status": "completed", "request_id": request_id, "scene": job["scene_number"],
+            "image_url": image_url, "size_bytes": len(data)}
+
+
+
+
 @app.get("/system")
 def system_status():
     return {
@@ -585,7 +722,7 @@ def update_scenes(project_id: str, request: SceneUpdate):
     for scene in request.scenes:
         item = scene.dict()
         old = old_scenes.get(scene.scene, {})
-        for field in ("image", "video", "subtitle_text", "narration_text"):
+        for field in ("image", "video", "video_source", "subtitle_text", "narration_text"):
             if item.get(field) is None and old.get(field) is not None:
                 item[field] = old[field]
         updated.append(item)
@@ -708,6 +845,7 @@ async def upload_scene_video(
 
     video_url = f"/projects/{safe_id}/video-assets/{filename}"
     scene["video"] = video_url
+    scene["video_source"] = "uploaded"
     save_project(path, project)
     return {
         "status": "uploaded",
@@ -956,6 +1094,81 @@ def get_project_workflow(project_id: str):
     if not workflow:
         return {"status": "not_started", "project_id": project_id, "workflow": None}
     return {"status": "ready", "project_id": project_id, "workflow": workflow}
+
+
+@app.get("/projects/{project_id}/render/readiness")
+def get_render_readiness(project_id: str, include_audio: bool | None = None):
+    try:
+        project = read_project(project_path(project_id))
+        saved = project.get("output_settings") or {}
+        use_audio = bool(saved.get("include_audio", True)) if include_audio is None else include_audio
+        readiness = build_render_readiness(
+            project_id,
+            project,
+            include_audio=use_audio,
+        )
+        return readiness
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/projects/{project_id}/finalize")
+def finalize_project_film(project_id: str, request: RenderRequest | None = None):
+    """Render the final film, then verify its actual MP4 streams with ffprobe."""
+    try:
+        project = read_project(project_path(project_id))
+        saved = project.get("output_settings") or {}
+        options = request or RenderRequest(
+            include_audio=saved.get("include_audio", True),
+            video_style=saved.get("video_style", "cinematic"),
+            platform_format=saved.get("platform_format", "youtube_standard"),
+            burn_subtitles=saved.get("burn_subtitles", False),
+        )
+        readiness = build_render_readiness(
+            project_id, project, include_audio=options.include_audio
+        )
+        if not readiness["can_render"]:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "Final film is not ready. Add valid image or video media to every scene.", "readiness": readiness},
+            )
+        output = render_project(
+            project_id,
+            include_audio=options.include_audio,
+            style=options.video_style,
+            burn_subtitles=options.burn_subtitles,
+            platform_format=options.platform_format,
+        )
+        verification = verify_rendered_video(
+            output,
+            require_audio=bool(readiness["audio_tracks_available"]),
+        )
+        variant = "with-audio" if options.include_audio else "video-only"
+        _persist_export_asset(
+            project_path(project_id), project, variant, output, "mp4", "video/mp4"
+        )
+        return {
+            "status": "finalized",
+            "file": f"/renders/{project_id}?variant={variant}",
+            "variant": variant,
+            "output_mode": readiness["output_mode"],
+            "readiness": readiness,
+            "verification": verification,
+            "video_style": options.video_style,
+            "platform_format": options.platform_format,
+            "burn_subtitles": options.burn_subtitles,
+            "size_bytes": output.stat().st_size,
+        }
+    except HTTPException:
+        raise
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from None
 
 
 @app.post("/projects/{project_id}/render")

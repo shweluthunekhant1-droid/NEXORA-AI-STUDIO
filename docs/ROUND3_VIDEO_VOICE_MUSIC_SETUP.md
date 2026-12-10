@@ -1,0 +1,30 @@
+# NEXORA Round 3 — Video, Voice and Music Engines
+
+## Added in this round
+
+- **Video:** Wan 2.2 through an operator-owned ComfyUI API endpoint. The server loads an operator-curated workflow JSON and replaces only its approved CLIPTextEncode prompt node. Output polling accepts MP4/WebM signatures and caps downloads at 100 MiB.
+- **Voice:** Kokoro-82M through an operator-owned OpenAI-compatible `/v1/audio/speech` endpoint. Output must be a valid WAV and is capped at 25 MiB. The published Kokoro language set does not include Burmese; do not promise Burmese speech from this engine.
+- **Music:** ACE-Step 1.5 through its documented asynchronous REST API (`/release_task`, `/query_result`). The current adapter submits original text-to-music jobs and polls status only; output retrieval/asset persistence is intentionally left for Round 4.
+
+## Server-side settings
+
+- `NEXORA_WAN_BASE_URL`: HTTPS ComfyUI endpoint (localhost HTTP only for development).
+- `NEXORA_WAN_WORKFLOW_JSON`: admin-curated Wan video API workflow.
+- `NEXORA_WAN_PROMPT_NODE_ID`: approved CLIPTextEncode node in that workflow.
+- `NEXORA_KOKORO_BASE_URL`: HTTPS OpenAI-compatible Kokoro server.
+- `NEXORA_KOKORO_MODEL`: optional model identifier (defaults to `kokoro`).
+- `NEXORA_KOKORO_DEFAULT_VOICE`: voice ID installed on the local Kokoro server.
+- `NEXORA_MUSIC_BASE_URL`: HTTPS ACE-Step API endpoint.
+
+Never put endpoint credentials or model files in the browser or source control. No arbitrary browser-supplied workflow is accepted. Redirects are disabled. Paid generation fallback remains off.
+
+## Runtime and licensing notes
+
+- Wan 2.2 is Apache-2.0; actual inference requires a compatible GPU and locally installed weights. A model licence does not provide free hosted compute.
+- Kokoro-82M is Apache-2.0; available voice packs/language support must be checked separately. Burmese is not listed in the published supported languages.
+- ACE-Step 1.5 repository is MIT-licensed; model/runtime deployment still requires an operator-controlled machine and model files. Its REST API is asynchronous.
+- Render Free is not a GPU inference worker, and a phone-only setup does not provide a practical Wan/ACE-Step host.
+
+## Verification boundary
+
+This round adds adapters and unit tests. It does not configure any endpoint, download model weights, execute a generation request, or prove a generated video/audio asset. Catalogue status `configured_not_tested` only means required environment values exist. Real generation and storage acceptance are deferred to Round 4.

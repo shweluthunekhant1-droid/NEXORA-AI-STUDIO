@@ -28,6 +28,8 @@ def provider_status():
         "security": {
             "credentials_returned": False,
             "automatic_paid_requests": False,
+            "paid_generation_allowed": os.getenv("NEXORA_ALLOW_PAID_GENERATION", "false").strip().lower() in {"1", "true", "yes", "on"},
+            "per_request_confirmation_required": True,
         },
     }
 

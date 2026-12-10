@@ -875,6 +875,8 @@ def create_render(project_id: str, request: RenderRequest | None = None):
             "burn_subtitles": options.burn_subtitles,
             "size_bytes": output.stat().st_size
         }
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:

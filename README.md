@@ -166,3 +166,12 @@ unset NEXORA_API_TOKEN NEXORA_BACKUP_PASSPHRASE
 ```
 
 Keep at least one encrypted copy outside the hosting provider. This manual export/restore is not an automatic scheduled backup; production needs a recurring off-platform backup and a tested isolated restore target.
+
+
+## Termux hosted acceptance runner
+
+After the authenticated storage smoke and encrypted backup endpoints are deployed, run this phone-friendly script from a clean clone. It prompts for the owner token and backup passphrase without echoing them, checks hosted health/provider readiness, runs the temporary cloud round-trip, and downloads an encrypted backup to Android Downloads (or `~/NEXORA-backups`). It does not send any image/video/voice/music generation request:
+
+```bash
+python scripts/termux_release_acceptance.py
+```

@@ -1,4 +1,4 @@
-"""Run hosted NEXORA cloud checks from Termux without exposing secrets."""
+""""Run hosted NEXORA cloud checks from Termux without exposing secrets."""
 import getpass
 import json
 import os
@@ -8,7 +8,11 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-BASE_URL = "https://nexora-ai-studio-preview-lfm4.onrender.com"
+# Keep this aligned with the currently configured Render preview service.
+# Override only when intentionally testing a separately reviewed deployment.
+BASE_URL = os.environ.get(
+    "NEXORA_BASE_URL", "https://nexora-ai-studio.onrender.com"
+).rstrip("/")
 BACKUP_MAGIC = b"NEXORA-CLOUD-BACKUP-V1\n"
 
 
@@ -38,6 +42,7 @@ def main():
     if len(passphrase) < 12:
         raise RuntimeError("The backup passphrase must contain at least 12 characters.")
 
+    print(f"Target service: {BASE_URL}")
     print("[1/4] Checking hosted health...")
     status, _, body = request("/health")
     health = json.loads(body.decode("utf-8"))

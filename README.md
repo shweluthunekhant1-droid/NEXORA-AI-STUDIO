@@ -79,6 +79,9 @@ Local MP4 rendering requires FFmpeg, fontconfig, and an installed font. The rend
 ## Tests
 Run `python -m unittest discover -s tests -v`.
 
+## Data protection operations
+The upload API applies a project asset quota and per-client request limits. These in-memory request limits are a basic single-process guard, not a replacement for shared edge rate limiting. Use the backup utility above for integrity-checked archive creation, verification, and restore into a separate empty path.
+
 ## Safety and privacy
 Keep API keys in environment variables or a local `.env` file. Never commit secrets, uploaded media, project data, or exports. Paid provider usage must remain opt-in.
 

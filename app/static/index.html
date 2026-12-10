@@ -282,6 +282,11 @@ main>p:last-child{text-align:center;padding:20px 0;color:#74839e;font-size:11px;
    <div class="agent"><strong>AI အသံဖန်တီးမှု</strong><span class="muted" id="provider_voice">Checking provider status...</span></div>
    <div class="agent"><strong>AI သီချင်းဖန်တီးမှု</strong><span class="muted" id="provider_music">Checking provider status...</span></div>
   </div>
+  <div class="agent" style="margin-top:14px">
+   <strong>Open-source Engine Catalog · အခမဲ့မူရင်း AI Engine များ</strong>
+   <p class="muted">စာရင်းတွင်ပါဝင်ခြင်းသည် ချိတ်ဆက်ပြီး အသုံးပြုနိုင်ပြီဟု မဆိုလိုပါ။ GPU/Server နှင့် Model License ကို စစ်ဆေးရပါမည်။</p>
+   <div id="openSourceEngineStatus" class="muted" role="status" aria-live="polite">Engine catalog ကို စစ်ဆေးနေသည်...</div>
+  </div>
  </details>
  <p class="muted">NEXORA AI STUDIO · ကိုယ်ပိုင် Media Workspace · v0.3.1</p>
 </main>
@@ -437,11 +442,38 @@ async function load() {
  }
 }
 
+async function loadOpenSourceEngines() {
+ const node = $('openSourceEngineStatus');
+ if (!node) return;
+ try {
+  const result = await api('/engines');
+  const labels = {script:'Script',image:'Image',video:'Video',voice:'Voice',music:'Music'};
+  const rows = [];
+  for (const [key, item] of Object.entries(result.capabilities || {})) {
+   const engines = Array.isArray(item.engines) ? item.engines : [];
+   if (!engines.length) {
+    rows.push(labels[key] + ': ' + (item.status || 'not selected'));
+    continue;
+   }
+   for (const engine of engines) {
+    const status = engine.status === 'endpoint_configured_not_tested'
+     ? 'Endpoint configured · not tested'
+     : 'Catalog only · not connected';
+    rows.push(labels[key] + ': ' + engine.name + ' — ' + status);
+   }
+  }
+  node.textContent = rows.join(' | ') + ' | No model downloads or paid calls are made by this catalog.';
+ } catch (e) {
+  node.textContent = 'Open-source engine catalog unavailable: ' + e.message;
+ }
+}
+
 async function loadProviders() {
  try {
   const result = await api('/providers');
   latestProviders = result;
   updateDashboardMetrics();
+  await loadOpenSourceEngines();
   for (const [name, item] of Object.entries(result.capabilities || {})) {
    const node = $('provider_' + name);
    if (!node) continue;

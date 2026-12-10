@@ -95,3 +95,14 @@ unset NEXORA_API_TOKEN
 Expected response: `status=passed`; every check true, including `temporary_data_removed=true`. A 401 means sign in or verify the token locally in Render's environment settings; do not paste the token into chat. A 403 means the service is not running with authentication enabled. A 502 means inspect the non-secret error and confirm no temporary object remains in the private bucket.
 
 This hosted check validates one temporary database row and one tiny media object. It does not replace the full large-video transfer or off-platform backup/restore drills.
+
+
+## One-command hosted cloud acceptance from Termux
+
+Once the latest deployment is live, run:
+
+```bash
+python scripts/termux_release_acceptance.py
+```
+
+The script prompts privately for the owner token and backup passphrase. It verifies the cloud health response, reads provider readiness without generating media, runs the temporary project/media write-read-restore-cleanup test, and downloads an encrypted cloud backup to Android Downloads. It does not overwrite or restore production data. Keep the backup passphrase separately; without it, the encrypted backup cannot be recovered.

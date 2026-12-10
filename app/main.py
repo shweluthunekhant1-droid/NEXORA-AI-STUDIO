@@ -1005,7 +1005,7 @@ def get_audio_export(project_id: str):
 
 @app.get("/renders/{project_id}")
 def get_render(project_id: str, variant: str = "with-audio"):
-    read_project(project_path(project_id))
+    project = read_project(project_path(project_id))
     if variant not in {"with-audio", "video-only"}:
         raise HTTPException(status_code=400, detail="Invalid render variant")
     safe_id = str(uuid.UUID(project_id))

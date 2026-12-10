@@ -1,11 +1,12 @@
 -- NEXORA private personal-use schema.
 -- Apply with Supabase SQL Editor or a reviewed migration.
 -- All application tables are RLS-enabled and inaccessible to anon/authenticated.
+-- No client RLS policies are intentional: only the trusted backend service role is granted access.
 -- Trusted backend calls must use a server-side Supabase secret/service key only.
 -- Never expose that key to browser code.
 
 create table if not exists public.nexora_projects (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   title text not null check (char_length(title) between 1 and 100),
   idea text not null check (char_length(idea) between 1 and 3000),
   language text not null default 'en',

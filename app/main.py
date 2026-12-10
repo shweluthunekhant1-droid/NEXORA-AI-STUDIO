@@ -95,7 +95,6 @@ def auth_required() -> bool:
 
 COOKIE_SECURE = os.environ.get("NEXORA_COOKIE_SECURE", "true").strip().lower() in {"1", "true", "yes", "on"}
 SESSION_COOKIE = "nexora_session"
-PUBLIC_PATHS = {"/", "/health", "/studio", "/auth/session"}
 
 app = FastAPI(
     title="NEXORA AI STUDIO",

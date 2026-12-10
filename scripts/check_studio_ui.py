@@ -43,7 +43,8 @@ def main():
         "metricProviders", "projectSearch", "createProjectPanel", "projectsPanel",
         "backupPanel", "backupPassphrase", "createBackupButton", "restoreBackupButton", "restoreBackupFile", "backupMessage",
         "details", "scenes", "renderMessage", "separateExports",
-        "generationStatus", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
+        "generationStatus", "generationCapability", "generationScene", "generationPaidConfirm",
+        "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -52,11 +53,22 @@ def main():
     required_routes = (
         "/health", "/providers", "/projects", "/scenes/",
         "/image", "/video", "/audio/", "/render", "/admin/storage-smoke",
-        "/admin/cloud-backup", "/admin/cloud-restore",
+        "/admin/cloud-backup", "/admin/cloud-restore", "/generation-jobs",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:
         raise SystemExit("FAIL: missing UI/API route wiring: " + ", ".join(missing_routes))
+
+    required_generation_wiring = (
+        "async function loadProviderJobs()",
+        "await loadProviderJobs();",
+        "sceneSelect.appendChild(option)",
+        "async function checkProviderGeneration()",
+    )
+    missing_generation = [marker for marker in required_generation_wiring if marker not in source]
+    if missing_generation:
+        raise SystemExit("FAIL: provider generation recovery UI is incomplete: " +
+                         ", ".join(missing_generation))
 
     if "Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်" in source:
         raise SystemExit("FAIL: UI still overstates storage health as a completed round-trip test.")

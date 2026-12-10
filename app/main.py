@@ -437,6 +437,8 @@ async def upload_scene_video(
     folder = ASSETS / safe_id
     folder.mkdir(parents=True, exist_ok=True)
     enforce_project_quota(safe_id, len(data))
+    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+        raise HTTPException(status_code=413, detail="Supabase private Storage limit is 50 MiB per file")
     try:
         storage.upload_object(safe_id, filename, data, VIDEO_TYPES[extension])
     except storage.StorageError as exc:

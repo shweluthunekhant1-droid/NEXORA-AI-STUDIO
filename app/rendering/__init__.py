@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import uuid
 from pathlib import Path
@@ -90,6 +91,177 @@ def run_ffmpeg(command):
     if result.returncode != 0:
         raise RuntimeError(result.stderr[-3000:])
     return result
+
+
+
+def build_render_readiness(project_id, project, include_audio=True):
+    """Inspect project-owned scene and audio assets before final film rendering."""
+    try:
+        safe_id = str(uuid.UUID(project_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("Invalid project ID") from None
+
+    scenes = project.get("scenes") if isinstance(project, dict) else None
+    scenes = scenes if isinstance(scenes, list) else []
+    video_count = 0
+    ai_video_count = 0
+    image_count = 0
+    missing_scenes = []
+    subtitle_count = 0
+    duration_seconds = 0
+
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            missing_scenes.append(index + 1)
+            continue
+        number = scene.get("scene", index + 1)
+        try:
+            number = int(number)
+        except (TypeError, ValueError):
+            number = index + 1
+        try:
+            duration_seconds += max(1, min(int(scene.get("duration_seconds", 5)), 30))
+        except (TypeError, ValueError):
+            duration_seconds += 5
+
+        subtitle = scene.get("subtitle_text") or scene.get("visual")
+        if isinstance(subtitle, str) and subtitle.strip():
+            subtitle_count += 1
+
+        video_ref = scene.get("video")
+        video_match = re.fullmatch(
+            rf"/projects/{re.escape(safe_id)}/video-assets/([a-f0-9]{{32}}\.(?:mp4|mov|webm|mkv))",
+            video_ref if isinstance(video_ref, str) else "",
+        )
+        if video_match and (ASSETS / safe_id / video_match.group(1)).is_file():
+            video_count += 1
+            if scene.get("video_source") == "wan2.2":
+                ai_video_count += 1
+            continue
+
+        image_ref = scene.get("image")
+        image_match = re.fullmatch(
+            rf"/projects/{re.escape(safe_id)}/assets/([a-f0-9]{{32}}\.(?:jpg|png|webp))",
+            image_ref if isinstance(image_ref, str) else "",
+        )
+        if image_match and (ASSETS / safe_id / image_match.group(1)).is_file():
+            image_count += 1
+        else:
+            missing_scenes.append(number)
+
+    audio_tracks = []
+    if include_audio:
+        audio = project.get("audio") if isinstance(project, dict) else {}
+        audio = audio if isinstance(audio, dict) else {}
+        for name in ("voiceover", "music"):
+            reference = audio.get(name)
+            match = re.fullmatch(
+                rf"/projects/{re.escape(safe_id)}/audio-assets/([a-f0-9]{{32}}\.(?:mp3|wav|ogg|flac|m4a|aac))",
+                reference if isinstance(reference, str) else "",
+            )
+            if match and (ASSETS / safe_id / match.group(1)).is_file():
+                audio_tracks.append(name)
+
+    if not scenes:
+        status = "blocked_no_scenes"
+    elif missing_scenes:
+        status = "blocked_missing_scene_visuals"
+    else:
+        status = "ready"
+
+    if ai_video_count == len(scenes) and scenes:
+        output_mode = "ai_video_film"
+    elif video_count == len(scenes) and scenes:
+        output_mode = "video_film"
+    elif video_count and image_count:
+        output_mode = "mixed_video_and_image_slideshow"
+    elif video_count:
+        output_mode = "video_film"
+    elif image_count:
+        output_mode = "image_slideshow"
+    else:
+        output_mode = "no_visual_assets"
+
+    warnings = []
+    if status == "ready" and image_count:
+        warnings.append("Some scenes use still images; those sections will be animated as a slideshow, not generated motion video.")
+    if status == "ready" and video_count and ai_video_count < video_count:
+        warnings.append("Some video clips are uploaded or have unknown origin; they are not counted as Wan-generated AI video.")
+    if status == "ready" and not audio_tracks and include_audio:
+        warnings.append("No valid project voiceover or music track was found; the MP4 will have no audio track.")
+    if status == "ready" and subtitle_count < len(scenes):
+        warnings.append("Some scenes have no subtitle or visual text to burn in.")
+    return {
+        "status": status,
+        "can_render": status == "ready",
+        "scene_count": len(scenes),
+        "video_scene_count": video_count,
+        "ai_video_scene_count": ai_video_count,
+        "image_scene_count": image_count,
+        "missing_scene_numbers": sorted(set(missing_scenes)),
+        "subtitle_scene_count": subtitle_count,
+        "audio_tracks_available": audio_tracks,
+        "duration_seconds": duration_seconds,
+        "output_mode": output_mode,
+        "warnings": warnings,
+    }
+
+
+def verify_rendered_video(output, require_audio=False):
+    """Use ffprobe to verify that a rendered export is a playable MP4."""
+    output = Path(output)
+    if not output.is_file() or output.stat().st_size <= 0:
+        raise RuntimeError("Rendered MP4 is missing or empty.")
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise RuntimeError("ffprobe is required to verify the final MP4.")
+    try:
+        result = subprocess.run(
+            [
+                ffprobe, "-v", "error",
+                "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height",
+                "-of", "json", str(output),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("ffprobe could not inspect the rendered MP4.") from exc
+    if result.returncode != 0:
+        raise RuntimeError("ffprobe rejected the rendered MP4: " + (result.stderr or "")[-1000:])
+    try:
+        payload = json.loads(result.stdout)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("ffprobe returned invalid media metadata.") from exc
+    streams = payload.get("streams") if isinstance(payload, dict) else None
+    streams = streams if isinstance(streams, list) else []
+    video_streams = [item for item in streams if isinstance(item, dict) and item.get("codec_type") == "video"]
+    audio_streams = [item for item in streams if isinstance(item, dict) and item.get("codec_type") == "audio"]
+    media_format = payload.get("format") if isinstance(payload, dict) else {}
+    media_format = media_format if isinstance(media_format, dict) else {}
+    try:
+        duration = float(media_format.get("duration", 0) or 0)
+        size_bytes = int(media_format.get("size", output.stat().st_size) or output.stat().st_size)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("ffprobe returned invalid duration or file size.") from exc
+    if not video_streams or duration <= 0 or size_bytes <= 0:
+        raise RuntimeError("Final MP4 has no valid video stream, duration, or file size.")
+    if require_audio and not audio_streams:
+        raise RuntimeError("An audio track was required, but the final MP4 contains no audio stream.")
+    video = video_streams[0]
+    return {
+        "verified": True,
+        "container": "mp4",
+        "video_codec": video.get("codec_name"),
+        "width": video.get("width"),
+        "height": video.get("height"),
+        "duration_seconds": round(duration, 3),
+        "size_bytes": size_bytes,
+        "has_audio": bool(audio_streams),
+        "audio_codecs": [item.get("codec_name") for item in audio_streams],
+    }
 
 
 def render_project(project_id, include_audio=True, style="cinematic", burn_subtitles=False, platform_format="youtube_standard"):

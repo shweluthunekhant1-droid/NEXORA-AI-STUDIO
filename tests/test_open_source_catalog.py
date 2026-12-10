@@ -19,13 +19,17 @@ class OpenSourceCatalogTests(unittest.TestCase):
         engine = result["capabilities"]["script"]["engines"][0]
         self.assertTrue(engine["endpoint_configured"])
         self.assertEqual(engine["status"], "endpoint_configured_not_tested")
+        self.assertFalse(engine["configuration_complete"])
         self.assertNotIn("127.0.0.1", repr(result))
 
-    def test_music_stays_unselected(self):
+    def test_ace_step_is_listed_as_a_license_reviewed_candidate(self):
         with patch.dict(os.environ, {}, clear=True):
             result = open_source_engine_status()
-        self.assertEqual(result["capabilities"]["music"]["status"], "license_review_required")
-        self.assertEqual(result["capabilities"]["music"]["engines"], [])
+        music = result["capabilities"]["music"]
+        self.assertEqual(music["status"], "candidate")
+        self.assertEqual(music["engines"][0]["id"], "ace-step-1.5")
+        self.assertEqual(music["engines"][0]["license"], "MIT")
+        self.assertEqual(music["engines"][0]["status"], "catalog_only")
 
 
 if __name__ == "__main__":

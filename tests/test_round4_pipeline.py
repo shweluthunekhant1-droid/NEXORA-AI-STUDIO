@@ -29,6 +29,8 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertIn(("/projects/{project_id}/ai/voice", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music/{request_id}", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/render/readiness", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/finalize", ("POST",)), routes)
 
     def test_studio_round4_script_is_served(self):
         routes = {route.path for route in router.routes}

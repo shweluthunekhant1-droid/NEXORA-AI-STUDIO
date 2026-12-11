@@ -580,8 +580,8 @@ class OpenSourceImageRequest(BaseModel):
 
 @app.post("/projects/{project_id}/ai/script")
 async def generate_open_source_script(project_id: str, request: OpenSourceScriptRequest):
-    _require_open_source_provider_auth()
     """Generate a script draft using an operator-owned Ollama endpoint."""
+    _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
     try:
@@ -608,8 +608,8 @@ async def generate_open_source_script(project_id: str, request: OpenSourceScript
 
 @app.post("/projects/{project_id}/ai/image")
 async def queue_open_source_image(project_id: str, request: OpenSourceImageRequest):
-    _require_open_source_provider_auth()
     """Queue a scene image on an operator-configured ComfyUI server."""
+    _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
     scene = next((item for item in project.get("scenes", [])
@@ -639,8 +639,8 @@ async def queue_open_source_image(project_id: str, request: OpenSourceImageReque
 
 @app.get("/projects/{project_id}/ai/image/{request_id}")
 async def check_open_source_image(project_id: str, request_id: str):
-    _require_open_source_provider_auth()
     """Poll ComfyUI and save a completed image into the selected scene."""
+    _require_open_source_provider_auth()
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise HTTPException(status_code=400, detail="Invalid image job ID.")
     path = project_path(project_id)
@@ -1131,8 +1131,8 @@ class OpenSourceMusicRequest(BaseModel):
 
 @app.post("/projects/{project_id}/ai/video")
 async def queue_open_source_video(project_id: str, request: OpenSourceVideoRequest):
-    _require_open_source_provider_auth()
     """Queue a Wan 2.2 scene on the operator-configured ComfyUI worker."""
+    _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
     scene = next((item for item in project.get("scenes", [])
@@ -1164,8 +1164,8 @@ async def queue_open_source_video(project_id: str, request: OpenSourceVideoReque
 
 @app.get("/projects/{project_id}/ai/video/{request_id}")
 async def check_open_source_video(project_id: str, request_id: str):
-    _require_open_source_provider_auth()
     """Poll Wan 2.2 and save a verified generated clip to its scene."""
+    _require_open_source_provider_auth()
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise HTTPException(status_code=400, detail="Invalid video job ID.")
     path = project_path(project_id)
@@ -1229,8 +1229,8 @@ async def check_open_source_video(project_id: str, request_id: str):
 
 @app.post("/projects/{project_id}/ai/video/{request_id}/retry")
 async def retry_open_source_video(project_id: str, request_id: str):
-    _require_open_source_provider_auth()
     """Retry a failed Wan job up to three total submissions."""
+    _require_open_source_provider_auth()
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise HTTPException(status_code=400, detail="Invalid video job ID.")
     path = project_path(project_id)
@@ -1260,8 +1260,8 @@ async def retry_open_source_video(project_id: str, request_id: str):
 
 @app.get("/projects/{project_id}/ai/video-worker/readiness")
 async def get_open_source_video_worker_readiness(project_id: str):
-    _require_open_source_provider_auth()
     """Run a read-only ComfyUI/GPU/model-selection preflight."""
+    _require_open_source_provider_auth()
     read_project(project_path(project_id))
     try:
         return await check_wan_worker()
@@ -1271,8 +1271,8 @@ async def get_open_source_video_worker_readiness(project_id: str):
 
 @app.post("/projects/{project_id}/ai/voice")
 async def generate_open_source_voice(project_id: str, request: OpenSourceVoiceRequest):
-    _require_open_source_provider_auth()
     """Generate and save a Kokoro voiceover through the operator-owned endpoint."""
+    _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
     try:
@@ -1301,8 +1301,8 @@ async def generate_open_source_voice(project_id: str, request: OpenSourceVoiceRe
 
 @app.post("/projects/{project_id}/ai/music")
 async def queue_open_source_music(project_id: str, request: OpenSourceMusicRequest):
-    _require_open_source_provider_auth()
     """Queue an ACE-Step original music task."""
+    _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
     try:
@@ -1329,8 +1329,8 @@ async def queue_open_source_music(project_id: str, request: OpenSourceMusicReque
 
 @app.get("/projects/{project_id}/ai/music/{request_id}")
 async def check_open_source_music(project_id: str, request_id: str):
-    _require_open_source_provider_auth()
     """Poll ACE-Step and save the completed track as project music."""
+    _require_open_source_provider_auth()
     if not re.fullmatch(r"[a-f0-9]{32}", request_id):
         raise HTTPException(status_code=400, detail="Invalid music job ID.")
     path = project_path(project_id)

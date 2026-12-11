@@ -93,7 +93,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             subfolder = str(media.get("subfolder") or "")
             kind = str(media.get("type") or "output")
             if (not filename or len(filename) > 255 or "/" in filename or "\\" in filename
-                    or kind not in {"output", "temp"} or ".." in subfolder or subfolder.startswith("/")):
+                    or kind not in {"output", "temp"} or ".." in subfolder or "\\" in subfolder or subfolder.startswith("/")):
                 raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
             file_response = await client.get(
                 f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": kind}

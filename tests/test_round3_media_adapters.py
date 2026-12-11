@@ -108,8 +108,8 @@ class Round3MediaAdapterTests(unittest.TestCase):
     def test_ace_audio_path_rejects_double_encoded_traversal_and_controls(self):
         from app.providers.round3_media_adapters import _ace_audio_path
         unsafe_urls = (
-            "/v1/audio?path=%2Foutputs%252e%252e%2Fsecret.mp3",
-            "/v1/audio?path=%2Foutputs%25252e%25252e%2Fsecret.mp3",
+            "/v1/audio?path=%2Foutputs%2F%252e%252e%2Fsecret.mp3",
+            "/v1/audio?path=%2Foutputs%2F%25252e%25252e%2Fsecret.mp3",
             "/v1/audio?path=%2Foutputs%2500secret.mp3",
         )
         for url in unsafe_urls:

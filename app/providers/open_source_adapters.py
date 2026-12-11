@@ -77,7 +77,6 @@ def _validate_comfy_image_location(filename: str, subfolder: str, file_type: str
     if (
         file_type not in {"output", "temp", "input"}
         or ".." in subfolder
-        or "/" in subfolder
         or "\\" in subfolder
         or subfolder.startswith("/")
     ):

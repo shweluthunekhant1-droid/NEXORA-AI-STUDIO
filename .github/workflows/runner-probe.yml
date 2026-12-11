@@ -1,0 +1,24 @@
+name: NEXORA hosted-runner probe
+
+on:
+  push:
+    branches:
+      - integration/nexora-open-source-provider-ui-20261211
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  runner-probe:
+    name: Verify hosted runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner started
+        run: |
+          echo "NEXORA_RUNNER_PROBE=STARTED"
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner architecture: $RUNNER_ARCH"

@@ -172,6 +172,32 @@ a{color:var(--mint)}
 }
 @media(prefers-reduced-motion:reduce){.studio-view{animation:none}}
 
+
+/* AI generation workspace: guided steps, prompt starters and readable states. */
+#aiGenerationPanel{padding:clamp(16px,3vw,24px)!important;border-radius:20px!important;background:linear-gradient(145deg,rgba(26,29,59,.96),rgba(13,20,38,.98))!important}
+.generation-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px}
+.generation-step{display:grid;grid-template-columns:27px 1fr;column-gap:8px;align-items:center;padding:10px;border:1px solid rgba(166,187,225,.14);border-radius:12px;background:rgba(6,13,27,.5)}
+.generation-step span{grid-row:span 2;display:grid;place-items:center;width:27px;height:27px;border-radius:9px;background:rgba(112,240,210,.12);color:var(--mint);font-size:10px;font-weight:900}
+.generation-step b{font-size:11px;color:#f2f5ff}
+.generation-step small{font-size:10px;color:var(--muted)}
+.generation-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 0 14px}
+.generation-heading p{margin:5px 0 0;font-size:12px}
+.generation-local-status{white-space:nowrap;padding:6px 9px;border-radius:9px;border:1px solid rgba(244,204,131,.25);background:rgba(244,204,131,.08);color:var(--gold);font-size:10px;font-weight:750}
+.prompt-presets{margin:12px 0 6px;padding:12px;border-radius:13px;border:1px solid rgba(166,187,225,.13);background:rgba(7,14,27,.45)}
+.prompt-preset-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.prompt-preset-row button{min-height:44px;padding:9px 14px}
+.prompt-footer{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;margin-top:-5px;margin-bottom:12px}
+#generationStatus{padding:12px;border:1px solid rgba(166,187,225,.14);border-radius:12px;background:rgba(5,12,24,.56);overflow-wrap:anywhere}
+#generatedMedia:empty{display:none}
+#generatedMedia img,#generatedMedia video{display:block;width:100%;max-height:440px;object-fit:contain;border-radius:14px;background:#050812}
+@media(max-width:560px){
+ .generation-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .generation-heading{display:block}
+ .generation-local-status{display:inline-flex;margin-top:9px}
+ .prompt-preset-row{grid-template-columns:1fr}
+ .prompt-footer{font-size:9px}
+}
+
 </style>
 </head>
 <body>
@@ -300,7 +326,16 @@ a{color:var(--mint)}
    <img id="openImagePreview" alt="Generated scene image" hidden style="max-width:100%;border-radius:12px;margin-top:10px">
   </div>
   <div class="agent" id="aiGenerationPanel" style="margin:14px 0;border-color:rgba(167,139,250,.35)">
-   <strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong>
+   <div class="generation-flow" aria-label="AI generation workflow">
+    <div class="generation-step"><span>01</span><b>Choose</b><small>Media type</small></div>
+    <div class="generation-step"><span>02</span><b>Describe</b><small>Prompt</small></div>
+    <div class="generation-step"><span>03</span><b>Generate</b><small>Provider queue</small></div>
+    <div class="generation-step"><span>04</span><b>Review</b><small>Save to project</small></div>
+   </div>
+   <div class="generation-heading">
+    <div><strong style="color:var(--violet)">၃။ AI Media Generation · fal Provider</strong><p class="muted">Create media for the selected project. Server readiness is checked before any provider request.</p></div>
+    <span class="generation-local-status">Provider check required</span>
+   </div>
    <p class="muted">Image, video, voice နှင့် music ကို server-side provider မှ ဖန်တီးနိုင်ရန်။ Provider key နှင့် billing ခွင့်ပြုချက် မပြည့်စုံပါက request မပို့ပါ။ Request တစ်ကြိမ်စီအတွက် ကုန်ကျနိုင်ကြောင်း အတည်ပြုရန် လိုအပ်သည်။</p>
    <label>Generation type</label>
    <select id="generationCapability" onchange="updateGenerationFields()">
@@ -309,8 +344,23 @@ a{color:var(--mint)}
     <option value="voice">AI Voice</option>
     <option value="music">AI Music</option>
    </select>
-   <label>Prompt / Voice script</label>
-   <textarea id="generationPrompt" maxlength="4000" placeholder="Describe the image, video motion, voice delivery or music style..."></textarea>
+   <div class="prompt-presets">
+    <label for="generationPromptPreset">Prompt starter</label>
+    <div class="prompt-preset-row">
+     <select id="generationPromptPreset">
+      <option value="">Choose a starter (optional)</option>
+      <option value="cinematic">Cinematic scene</option>
+      <option value="product">Product showcase</option>
+      <option value="documentary">Documentary visual</option>
+      <option value="narration">Natural narration</option>
+      <option value="soundtrack">Film soundtrack</option>
+     </select>
+     <button type="button" class="secondary" onclick="applyNexoraPromptPreset()">Use starter</button>
+    </div>
+   </div>
+   <label for="generationPrompt">Prompt / Voice script</label>
+   <textarea id="generationPrompt" maxlength="4000" placeholder="Describe the subject, environment, camera movement, lighting, mood and important details..."></textarea>
+   <div class="prompt-footer"><span>Clear, specific descriptions usually produce more controllable results.</span><span id="generationPromptCount">0 / 4000</span></div>
    <div id="generationVideoFields" hidden>
     <label>Public HTTPS source image URL (video generation input)</label>
     <input id="generationImageUrl" type="url" placeholder="https://...">
@@ -1547,5 +1597,38 @@ initializeAuthentication();
 })();
 
 </script>
+
+<script>
+function applyNexoraPromptPreset(){
+ const preset=document.getElementById('generationPromptPreset');
+ const prompt=document.getElementById('generationPrompt');
+ const capability=document.getElementById('generationCapability');
+ if(!preset||!prompt||!preset.value)return;
+ const templates={
+  cinematic:"A cinematic scene featuring [main subject] in [location]. Establishing shot, subtle camera movement, atmospheric lighting, realistic textures, intentional composition, consistent visual details, filmic colour grade. Mood: [mood].",
+  product:"Premium product showcase of [product] on [background]. Clean studio lighting, controlled reflections, elegant camera movement, crisp focus, refined commercial composition. Keep the product design accurate and unobstructed.",
+  documentary:"Documentary-style visual about [subject] in [real-world setting]. Natural lighting, observational camera, believable details, grounded atmosphere, clear subject focus, no fabricated text or logos.",
+  narration:"Read this script naturally and clearly: [paste script]. Tone: warm, confident and conversational. Moderate pace, clean pronunciation, natural pauses, no exaggerated delivery.",
+  soundtrack:"Original cinematic instrumental soundtrack for [scene or emotion]. Define the mood as [mood], build gradually, use a clear beginning, middle and ending, avoid vocals unless requested."
+ };
+ prompt.value=templates[preset.value]||"";
+ if(preset.value==="narration") capability.value="voice";
+ if(preset.value==="soundtrack") capability.value="music";
+ if(preset.value!=="narration"&&preset.value!=="soundtrack"&&capability.value==="voice") capability.value="image";
+ if(typeof updateGenerationFields==="function") updateGenerationFields();
+ const count=document.getElementById('generationPromptCount');
+ if(count)count.textContent=prompt.value.length+" / 4000";
+ prompt.focus();
+}
+(function(){
+ const prompt=document.getElementById('generationPrompt');
+ const count=document.getElementById('generationPromptCount');
+ if(prompt&&count){
+  const update=()=>count.textContent=prompt.value.length+" / 4000";
+  prompt.addEventListener('input',update);update();
+ }
+})();
+</script>
+
 </body>
 </html>

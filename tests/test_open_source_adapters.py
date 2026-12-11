@@ -61,6 +61,13 @@ class OpenSourceAdapterTests(unittest.TestCase):
             with self.subTest(filename=filename, subfolder=subfolder), self.assertRaises(OpenSourceAdapterError):
                 _validate_comfy_image_location(filename, subfolder, file_type)
 
+    def test_comfy_image_location_rejects_single_backslashes(self):
+        from app.providers.open_source_adapters import _validate_comfy_image_location
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_image_location("image" + chr(92) + "secret.png", "renders", "output")
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_image_location("image.png", "renders" + chr(92) + "secret", "output")
+
     def test_catalog_reports_configured_but_not_tested(self):
         env = {"NEXORA_OLLAMA_BASE_URL": "https://ollama.example", "NEXORA_OLLAMA_MODEL": "qwen2.5:3b"}
         with patch.dict(os.environ, env, clear=True):

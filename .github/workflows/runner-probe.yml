@@ -12,13 +12,26 @@ on:
 permissions: {}
 
 jobs:
-  runner-probe:
-    name: Verify hosted runner allocation
+  runner-probe-ubuntu-latest:
+    name: Probe ubuntu-latest hosted runner
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Confirm runner started
         run: |
           echo "NEXORA_RUNNER_PROBE=STARTED"
+          echo "Runner label: ubuntu-latest"
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner architecture: $RUNNER_ARCH"
+
+  runner-probe-ubuntu-slim:
+    name: Probe ubuntu-slim hosted runner
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner started
+        run: |
+          echo "NEXORA_RUNNER_PROBE=STARTED"
+          echo "Runner label: ubuntu-slim"
           echo "Runner OS: $RUNNER_OS"
           echo "Runner architecture: $RUNNER_ARCH"

@@ -1,12 +1,6 @@
 name: NEXORA hosted-runner probe
 
 on:
-  push:
-    branches:
-      - integration/nexora-open-source-provider-ui-20261211
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions: {}

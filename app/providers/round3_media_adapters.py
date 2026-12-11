@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 
@@ -204,8 +204,19 @@ def _ace_audio_path(file_url: str) -> str:
     if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
         raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
     audio_path = audio_paths[0]
-    if (not audio_path.startswith("/") or "\\" in audio_path
-            or any(part in {".", ".."} for part in audio_path.split("/"))):
+    # Decode repeatedly before checking path segments. parse_qs decodes once,
+    # but a worker could return a double-encoded traversal such as %252e%252e.
+    for _ in range(3):
+        decoded = unquote(audio_path)
+        if decoded == audio_path:
+            break
+        audio_path = decoded
+    if (
+        not audio_path.startswith("/")
+        or "\\" in audio_path
+        or any(ord(char) < 32 or ord(char) == 127 for char in audio_path)
+        or any(part in {".", ".."} for part in audio_path.split("/"))
+    ):
         raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
     return audio_path
 

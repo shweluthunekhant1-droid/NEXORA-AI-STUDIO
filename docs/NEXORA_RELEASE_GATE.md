@@ -130,6 +130,7 @@ Update this section only when new evidence is collected.
 
 - PR #31: open; not merged.
 - CI: latest observed attempts failed before any job steps were reported; logs unavailable. CI is not green.
+- Hosted-runner probe: minimal workflow run `48760333501` also failed before runner allocation (`runner_id=0`, no steps/logs). This rules out the Python test commands and Docker build as the cause of this specific startup failure; the underlying account/repository/platform rejection reason remains unconfirmed.
 - Kaggle: notebook workflow exists; no live worker endpoint is established by this repository change.
 - Render: preview service remains on its existing deployment branch; do not switch it based on this PR alone.
 - Wan/Kokoro/ACE-Step: adapters and UI controls exist; live endpoint and end-to-end generation are not verified.

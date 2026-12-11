@@ -117,6 +117,15 @@ class Round3MediaAdapterTests(unittest.TestCase):
             with self.subTest(filename=filename, subfolder=subfolder), self.assertRaises(OpenSourceAdapterError):
                 _validate_comfy_video_location(filename, subfolder, file_type)
 
+    def test_comfy_video_location_rejects_single_backslashes_and_nul(self):
+        from app.providers.round3_media_adapters import _validate_comfy_video_location
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_video_location("clip" + chr(92) + "secret.mp4", "renders", "output")
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_video_location("clip.mp4", "renders" + chr(92) + "secret", "output")
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_video_location("clip.mp4", "renders/scene" + chr(0), "output")
+
     def test_comfy_video_location_accepts_safe_nested_output(self):
         from app.providers.round3_media_adapters import _validate_comfy_video_location
         self.assertIsNone(

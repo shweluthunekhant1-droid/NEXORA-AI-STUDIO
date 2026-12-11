@@ -71,14 +71,22 @@ async def generate_script(idea: str, language: str) -> dict:
 
 
 def _validate_comfy_image_location(filename: str, subfolder: str, file_type: str) -> None:
-    """Reject path separators and traversal in ComfyUI-generated image references."""
-    if not filename or len(filename) > 255 or "/" in filename or "\\" in filename:
+    """Reject traversal, encoded separators, and control characters in image references."""
+    if (
+        not filename
+        or len(filename) > 255
+        or any(char in filename for char in ("/", "\\", "%", "?", "#"))
+        or any(ord(char) < 32 or ord(char) == 127 for char in filename)
+    ):
         raise OpenSourceAdapterError("ComfyUI returned an invalid image filename.")
+    segments = subfolder.split("/")
     if (
         file_type not in {"output", "temp", "input"}
-        or ".." in subfolder
         or "\\" in subfolder
+        or "%" in subfolder
         or subfolder.startswith("/")
+        or any(segment in {".", ".."} for segment in segments)
+        or any(ord(char) < 32 or ord(char) == 127 for char in subfolder)
     ):
         raise OpenSourceAdapterError("ComfyUI returned an invalid image location.")
 

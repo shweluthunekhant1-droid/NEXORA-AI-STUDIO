@@ -77,6 +77,16 @@ def main():
     if missing_navigation:
         raise SystemExit("FAIL: section-based Studio navigation is incomplete: " + ", ".join(missing_navigation))
 
+    required_generation_ux = (
+        "generation-flow", "generation-step", "generationPromptPreset",
+        "applyNexoraPromptPreset", "generationPromptCount",
+        "Provider check required", "Review",
+    )
+    missing_generation_ux = [marker for marker in required_generation_ux if marker not in source]
+    if missing_generation_ux:
+        raise SystemExit("FAIL: guided AI generation workspace is incomplete: " +
+                         ", ".join(missing_generation_ux))
+
     if "Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်" in source:
         raise SystemExit("FAIL: UI still overstates storage health as a completed round-trip test.")
 

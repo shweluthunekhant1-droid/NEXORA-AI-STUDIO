@@ -92,9 +92,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             filename = str(media.get("filename") or "")
             subfolder = str(media.get("subfolder") or "")
             kind = str(media.get("type") or "output")
-            if (not filename or len(filename) > 255 or "/" in filename or "\\" in filename
-                    or kind not in {"output", "temp"} or ".." in subfolder or "\\" in subfolder or subfolder.startswith("/")):
-                raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
+            _validate_comfy_video_location(filename, subfolder, kind)
             file_response = await client.get(
                 f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": kind}
             )
@@ -194,6 +192,28 @@ async def get_ace_music_status(task_id: str) -> dict:
     if status in (2, "2", "failed", "error"):
         return {"status": "failed"}
     return {"status": "processing"}
+
+
+
+def _validate_comfy_video_location(filename: str, subfolder: str, file_type: str) -> None:
+    """Reject traversal and encoded separators in ComfyUI video references."""
+    if (
+        not filename
+        or len(filename) > 255
+        or any(char in filename for char in ("/", "\\\\", "%", "?", "#"))
+        or any(ord(char) < 32 or ord(char) == 127 for char in filename)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid video filename.")
+    segments = subfolder.split("/")
+    if (
+        file_type not in {"output", "temp"}
+        or "\\\\" in subfolder
+        or "%" in subfolder
+        or subfolder.startswith("/")
+        or any(segment in {".", ".."} for segment in segments)
+        or any(ord(char) < 32 or ord(char) == 127 for char in subfolder)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
 
 
 def _ace_audio_path(file_url: str) -> str:

@@ -57,6 +57,49 @@ class Round3MediaAdapterTests(unittest.TestCase):
             with self.assertRaises(OpenSourceAdapterError):
                 asyncio.run(submit_wan_video("x"))
 
+
+    def test_wan_rejects_backslash_in_output_filename(self):
+        from app.providers.round3_media_adapters import get_wan_video
+
+        class FakeResponse:
+            def __init__(self, payload):
+                self.payload = payload
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return self.payload
+
+        class FakeClient:
+            view_requested = False
+            def __init__(self, *args, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def get(self, url, **kwargs):
+                if "/history/" in url:
+                    return FakeResponse({
+                        "job-id-1234567890123456": {
+                            "outputs": {
+                                "1": {"videos": [{
+                                    "filename": r"..\\secret.mp4",
+                                    "subfolder": "",
+                                    "type": "output",
+                                }]}
+                            }
+                        }
+                    })
+                self.view_requested = True
+                raise AssertionError("Unsafe filename must be rejected before /view.")
+
+        env = {"NEXORA_WAN_BASE_URL": "https://worker.example"}
+        with patch.dict(os.environ, env, clear=True), patch(
+            "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
+        ):
+            with self.assertRaises(OpenSourceAdapterError):
+                asyncio.run(get_wan_video("job-id-1234567890123456"))
+
     def test_music_task_id_rejects_path_like_input(self):
         with self.assertRaises(OpenSourceAdapterError):
             asyncio.run(get_ace_music_status("../secret"))

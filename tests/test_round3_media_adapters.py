@@ -83,7 +83,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
                         "job-id-1234567890123456": {
                             "outputs": {
                                 "1": {"videos": [{
-                                    "filename": r"..\\secret.mp4",
+                                    "filename": r"..\secret.mp4",
                                     "subfolder": "",
                                     "type": "output",
                                 }]}
@@ -99,6 +99,11 @@ class Round3MediaAdapterTests(unittest.TestCase):
         ):
             with self.assertRaises(OpenSourceAdapterError):
                 asyncio.run(get_wan_video("job-id-1234567890123456"))
+
+    def test_ace_audio_path_rejects_windows_path_separators(self):
+        from app.providers.round3_media_adapters import _ace_audio_path
+        with self.assertRaises(OpenSourceAdapterError):
+            _ace_audio_path("/v1/audio?path=%2Foutputs%5C..%5Csecret.mp3")
 
     def test_music_task_id_rejects_path_like_input(self):
         with self.assertRaises(OpenSourceAdapterError):

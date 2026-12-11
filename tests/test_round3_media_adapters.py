@@ -105,6 +105,24 @@ class Round3MediaAdapterTests(unittest.TestCase):
         with self.assertRaises(OpenSourceAdapterError):
             _ace_audio_path("/v1/audio?path=%2Foutputs%5C..%5Csecret.mp3")
 
+    def test_ace_audio_path_rejects_double_encoded_traversal_and_controls(self):
+        from app.providers.round3_media_adapters import _ace_audio_path
+        unsafe_urls = (
+            "/v1/audio?path=%2Foutputs%252e%252e%2Fsecret.mp3",
+            "/v1/audio?path=%2Foutputs%25252e%25252e%2Fsecret.mp3",
+            "/v1/audio?path=%2Foutputs%2500secret.mp3",
+        )
+        for url in unsafe_urls:
+            with self.subTest(url=url), self.assertRaises(OpenSourceAdapterError):
+                _ace_audio_path(url)
+
+    def test_ace_audio_path_accepts_safe_nested_output(self):
+        from app.providers.round3_media_adapters import _ace_audio_path
+        self.assertEqual(
+            _ace_audio_path("/v1/audio?path=%2Foutputs%2Fproject%2Ftrack.mp3"),
+            "/outputs/project/track.mp3",
+        )
+
     def test_music_task_id_rejects_path_like_input(self):
         with self.assertRaises(OpenSourceAdapterError):
             asyncio.run(get_ace_music_status("../secret"))

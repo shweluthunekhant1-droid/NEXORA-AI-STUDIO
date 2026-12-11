@@ -44,7 +44,7 @@ def main():
         "backupPanel", "backupPassphrase", "createBackupButton", "restoreBackupButton", "restoreBackupFile", "backupMessage",
         "details", "scenes", "renderMessage", "separateExports",
         "generationStatus", "generationCapability", "generationScene", "generationPaidConfirm",
-        "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
+        "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",\n        "openSourceActions", "openSourceActionStatus", "openSourceActionMedia", "wanPollButton", "acePollButton",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -53,7 +53,7 @@ def main():
     required_routes = (
         "/health", "/providers", "/projects", "/scenes/",
         "/image", "/video", "/audio/", "/render", "/admin/storage-smoke",
-        "/admin/cloud-backup", "/admin/cloud-restore", "/generation-jobs",
+        "/admin/cloud-backup", "/admin/cloud-restore", "/generation-jobs",\n        "/ai/video-worker/readiness", "/ai/video", "/ai/voice", "/ai/music",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:
@@ -80,7 +80,7 @@ def main():
     required_generation_ux = (
         "generation-flow", "generation-step", "generationPromptPreset",
         "applyNexoraPromptPreset", "generationPromptCount",
-        "Provider check required", "Review",
+        "Provider check required", "Review",\n        "checkWanWorkerReadiness", "startWanVideo", "pollWanVideo",\n        "generateKokoroVoice", "startAceMusic", "pollAceMusic",
     )
     missing_generation_ux = [marker for marker in required_generation_ux if marker not in source]
     if missing_generation_ux:

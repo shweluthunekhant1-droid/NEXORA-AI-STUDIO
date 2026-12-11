@@ -206,11 +206,16 @@ def _ace_audio_path(file_url: str) -> str:
     audio_path = audio_paths[0]
     # Decode repeatedly before checking path segments. parse_qs decodes once,
     # but a worker could return a double-encoded traversal such as %252e%252e.
-    for _ in range(3):
+    for _ in range(8):
         decoded = unquote(audio_path)
         if decoded == audio_path:
             break
         audio_path = decoded
+    else:
+        # Refuse pathological/deeply encoded paths rather than risk a later
+        # component decoding traversal after this validation has completed.
+        if unquote(audio_path) != audio_path:
+            raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
     if (
         not audio_path.startswith("/")
         or "\\" in audio_path

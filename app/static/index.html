@@ -379,6 +379,22 @@ a{color:var(--mint)}
    <button type="button" class="secondary" id="generationPollButton" onclick="checkProviderGeneration()" disabled>Check Generation Status</button>
    <div id="generationStatus" class="muted" role="status" style="margin-top:10px">No generation request started.</div>
    <div id="generatedMedia" style="margin-top:12px"></div>
+  <div class="agent" id="openSourceActions" style="margin-top:14px">
+   <strong>Open-source AI Workers · Wan 2.2 / Kokoro / ACE-Step</strong>
+   <p class="muted">ကိုယ်ပိုင် GPU worker endpoint ချိတ်ထားမှ အလုပ်လုပ်မည်။ အောက်ပါခလုတ်များသည် paid fal API ကို မခေါ်ပါ။</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" class="secondary" onclick="checkWanWorkerReadiness()">Check Wan GPU Worker</button>
+    <button type="button" onclick="startWanVideo()">Generate Wan 2.2 Video</button>
+    <button type="button" class="secondary" id="wanPollButton" onclick="pollWanVideo()" disabled>Check Wan Job</button>
+   </div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <button type="button" onclick="generateKokoroVoice()">Generate Kokoro Voice</button>
+    <button type="button" onclick="startAceMusic()">Generate ACE-Step Music</button>
+    <button type="button" class="secondary" id="acePollButton" onclick="pollAceMusic()" disabled>Check Music Job</button>
+   </div>
+   <div id="openSourceActionStatus" class="muted" role="status" aria-live="polite" style="margin-top:10px">Open-source worker များကို မစစ်ဆေးရသေးပါ။</div>
+   <div id="openSourceActionMedia" style="margin-top:10px"></div>
+  </div>
   </div>
   <div class="agent" id="audioPanel" style="margin:14px 0">
    <strong>၄။ အသံဖိုင်များ ထည့်ရန်</strong>
@@ -484,6 +500,8 @@ const $ = id => document.getElementById(id);
 let activeProjectId = null;
 let activeProjectLanguage = 'und';
 let activeGenerationJob = null;
+let activeWanJobId = null;
+let activeAceMusicJobId = null;
 // Shared-token fallback is held in memory only. Account sessions use HttpOnly cookies.
 let sessionToken = '';
 let sessionActive = false;
@@ -1040,6 +1058,116 @@ async function startProviderGeneration() {
   $('generationPollButton').disabled = false;
  } catch (e) {
   $('generationStatus').textContent = 'Generation request was not submitted: ' + e.message;
+ }
+}
+
+async function checkWanWorkerReadiness() {
+ if (!activeProjectId) { $('openSourceActionStatus').textContent='Project တစ်ခုကို အရင်ဖွင့်ပါ။'; return; }
+ const node=$('openSourceActionStatus');
+ node.textContent='Wan GPU worker, ComfyUI API, workflow nodes နှင့် model selection ကို read-only စစ်ဆေးနေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/video-worker/readiness');
+  node.textContent='Wan worker: '+result.status+
+   ' · GPU: '+(result.gpu_detected?'detected ('+result.gpu_count+')':'not detected')+
+   ' · Workflow nodes: '+(result.workflow_nodes_verified?'verified':'missing')+
+   ' · Model selection: '+(result.model_selections_verified?'verified':'not verified')+
+   ' · Queue: '+result.queue_running+' running / '+result.queue_pending+' pending'+
+   ' · Model weights and actual video generation still require a real test.';
+ } catch(e) {
+  node.textContent='Wan worker မချိတ်နိုင်သေးပါ: '+e.message+' · No video generation was submitted.';
+ }
+}
+
+async function startWanVideo() {
+ if (!activeProjectId) { $('openSourceActionStatus').textContent='Project တစ်ခုကို အရင်ဖွင့်ပါ။'; return; }
+ const scene=Number($('generationScene').value);
+ const prompt=$('generationPrompt').value.trim();
+ if (!scene) { $('openSourceActionStatus').textContent='Wan video အတွက် Scene ကိုရွေးပါ။'; return; }
+ if (prompt.length<3) { $('openSourceActionStatus').textContent='Prompt အနည်းဆုံး ၃ လုံးရေးပါ။'; return; }
+ $('openSourceActionStatus').textContent='Wan 2.2 worker သို့ video job ပို့နေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/video',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({scene_number:scene,prompt})
+  });
+  activeWanJobId=result.request_id;
+  $('wanPollButton').disabled=false;
+  $('openSourceActionStatus').textContent='Wan 2.2 job queued · '+result.request_id+' · Check Wan Job ဖြင့် အခြေအနေစစ်နိုင်သည်။';
+ } catch(e) {
+  $('openSourceActionStatus').textContent='Wan job မတင်နိုင်ပါ: '+e.message;
+ }
+}
+
+async function pollWanVideo() {
+ if (!activeProjectId||!activeWanJobId) return;
+ $('openSourceActionStatus').textContent='Wan video job ကို စစ်ဆေးနေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/video/'+encodeURIComponent(activeWanJobId));
+  if(result.status==='completed'&&result.video_url) {
+   const media=$('openSourceActionMedia');media.replaceChildren();
+   const video=document.createElement('video');video.controls=true;video.playsInline=true;video.src=result.video_url;video.style.width='100%';video.style.maxHeight='420px';media.appendChild(video);
+   $('openSourceActionStatus').textContent='Wan 2.2 video completed · Scene '+result.scene+' · '+Math.round(result.size_bytes/1024/1024*100)/100+' MB · Project ထဲသိမ်းပြီးပါပြီ။';
+   $('wanPollButton').disabled=true;await loadProjects();
+  } else {
+   $('openSourceActionStatus').textContent='Wan 2.2: '+(result.message||result.status)+' · နောက်တစ်ကြိမ် Check Wan Job လုပ်ပါ။';
+  }
+ } catch(e) {
+  $('openSourceActionStatus').textContent='Wan job စစ်ဆေးမှု မအောင်မြင်ပါ: '+e.message;
+ }
+}
+
+async function generateKokoroVoice() {
+ if (!activeProjectId) { $('openSourceActionStatus').textContent='Project တစ်ခုကို အရင်ဖွင့်ပါ။'; return; }
+ const text=$('generationPrompt').value.trim();
+ if (!text) { $('openSourceActionStatus').textContent='Voice script ကို Prompt နေရာတွင်ရေးပါ။'; return; }
+ $('openSourceActionStatus').textContent='Kokoro TTS worker သို့ voice request ပို့နေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/voice',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})
+  });
+  const media=$('openSourceActionMedia');media.replaceChildren();
+  const audio=document.createElement('audio');audio.controls=true;audio.src=result.audio_url;audio.style.width='100%';media.appendChild(audio);
+  $('openSourceActionStatus').textContent='Kokoro voice generated · '+Math.round(result.size_bytes/1024)+' KB · Project ထဲသိမ်းပြီးပါပြီ။';
+  await loadProjects();
+ } catch(e) {
+  $('openSourceActionStatus').textContent='Kokoro voice မထုတ်နိုင်ပါ: '+e.message;
+ }
+}
+
+async function startAceMusic() {
+ if (!activeProjectId) { $('openSourceActionStatus').textContent='Project တစ်ခုကို အရင်ဖွင့်ပါ။'; return; }
+ const prompt=$('generationPrompt').value.trim();
+ const duration=Number($('generationDuration').value||30);
+ if(prompt.length<3){$('openSourceActionStatus').textContent='Music prompt အနည်းဆုံး ၃ လုံးရေးပါ။';return;}
+ $('openSourceActionStatus').textContent='ACE-Step music worker သို့ job ပို့နေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/music',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({prompt,duration_seconds:duration})
+  });
+  activeAceMusicJobId=result.request_id;
+  $('acePollButton').disabled=false;
+  $('openSourceActionStatus').textContent='ACE-Step music queued · '+result.request_id+' · Check Music Job ဖြင့် အခြေအနေစစ်ပါ။';
+ } catch(e) {
+  $('openSourceActionStatus').textContent='ACE-Step job မတင်နိုင်ပါ: '+e.message;
+ }
+}
+
+async function pollAceMusic() {
+ if(!activeProjectId||!activeAceMusicJobId)return;
+ $('openSourceActionStatus').textContent='ACE-Step music job ကို စစ်ဆေးနေသည်...';
+ try {
+  const result=await api('/projects/'+encodeURIComponent(activeProjectId)+'/ai/music/'+encodeURIComponent(activeAceMusicJobId));
+  if(result.status==='completed'&&result.audio_url){
+   const media=$('openSourceActionMedia');media.replaceChildren();
+   const audio=document.createElement('audio');audio.controls=true;audio.src=result.audio_url;audio.style.width='100%';media.appendChild(audio);
+   $('openSourceActionStatus').textContent='ACE-Step music completed · '+Math.round(result.size_bytes/1024)+' KB · Project ထဲသိမ်းပြီးပါပြီ။';
+   $('acePollButton').disabled=true;await loadProjects();
+  } else {
+   $('openSourceActionStatus').textContent='ACE-Step: '+result.status+' · နောက်တစ်ကြိမ် Check Music Job လုပ်ပါ။';
+  }
+ } catch(e) {
+  $('openSourceActionStatus').textContent='ACE-Step job စစ်ဆေးမှု မအောင်မြင်ပါ: '+e.message;
  }
 }
 

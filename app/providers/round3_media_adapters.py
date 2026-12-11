@@ -200,14 +200,14 @@ def _validate_comfy_video_location(filename: str, subfolder: str, file_type: str
     if (
         not filename
         or len(filename) > 255
-        or any(char in filename for char in ("/", "\\\\", "%", "?", "#"))
+        or any(char in filename for char in ("/", "\\", "%", "?", "#"))
         or any(ord(char) < 32 or ord(char) == 127 for char in filename)
     ):
         raise OpenSourceAdapterError("ComfyUI returned an invalid video filename.")
     segments = subfolder.split("/")
     if (
         file_type not in {"output", "temp"}
-        or "\\\\" in subfolder
+        or "\\" in subfolder
         or "%" in subfolder
         or subfolder.startswith("/")
         or any(segment in {".", ".."} for segment in segments)

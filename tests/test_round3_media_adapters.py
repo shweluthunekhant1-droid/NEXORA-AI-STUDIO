@@ -105,6 +105,24 @@ class Round3MediaAdapterTests(unittest.TestCase):
         with self.assertRaises(OpenSourceAdapterError):
             _ace_audio_path("/v1/audio?path=%2Foutputs%5C..%5Csecret.mp3")
 
+    def test_comfy_video_location_rejects_encoded_traversal_and_controls(self):
+        from app.providers.round3_media_adapters import _validate_comfy_video_location
+        unsafe = (
+            ("clip%2fsecret.mp4", "renders", "output"),
+            ("clip.mp4", "renders/%2e%2e/secret", "output"),
+            ("clip.mp4", "renders/%252e%252e/secret", "output"),
+            ("clip.mp4", "renders/scene\\x00", "output"),
+        )
+        for filename, subfolder, file_type in unsafe:
+            with self.subTest(filename=filename, subfolder=subfolder), self.assertRaises(OpenSourceAdapterError):
+                _validate_comfy_video_location(filename, subfolder, file_type)
+
+    def test_comfy_video_location_accepts_safe_nested_output(self):
+        from app.providers.round3_media_adapters import _validate_comfy_video_location
+        self.assertIsNone(
+            _validate_comfy_video_location("clip.mp4", "renders/scene1", "output")
+        )
+
     def test_ace_audio_path_rejects_double_encoded_traversal_and_controls(self):
         from app.providers.round3_media_adapters import _ace_audio_path
         unsafe_urls = (

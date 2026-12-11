@@ -110,6 +110,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
         unsafe_urls = (
             "/v1/audio?path=%2Foutputs%2F%252e%252e%2Fsecret.mp3",
             "/v1/audio?path=%2Foutputs%2F%25252e%25252e%2Fsecret.mp3",
+            "/v1/audio?path=%2Foutputs%2F%2525252525252e%2525252525252e%2Fsecret.mp3",
             "/v1/audio?path=%2Foutputs%2500secret.mp3",
         )
         for url in unsafe_urls:

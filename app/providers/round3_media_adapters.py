@@ -92,7 +92,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             filename = str(media.get("filename") or "")
             subfolder = str(media.get("subfolder") or "")
             kind = str(media.get("type") or "output")
-            if (not filename or len(filename) > 255 or "/" in filename or "\\\\" in filename
+            if (not filename or len(filename) > 255 or "/" in filename or "\\" in filename
                     or kind not in {"output", "temp"} or ".." in subfolder or subfolder.startswith("/")):
                 raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
             file_response = await client.get(
@@ -204,7 +204,7 @@ def _ace_audio_path(file_url: str) -> str:
     if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
         raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
     audio_path = audio_paths[0]
-    if (not audio_path.startswith("/") or "\\\\" in audio_path
+    if (not audio_path.startswith("/") or "\\" in audio_path
             or any(part in {".", ".."} for part in audio_path.split("/"))):
         raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
     return audio_path

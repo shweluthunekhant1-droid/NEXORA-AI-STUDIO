@@ -1,0 +1,31 @@
+name: NEXORA manual runner diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ubuntu-latest:
+    name: Check ubuntu-latest allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner started
+        run: |
+          echo "NEXORA_MANUAL_RUNNER_DIAGNOSTIC=STARTED"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"
+
+  ubuntu-slim:
+    name: Check ubuntu-slim allocation
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner started
+        run: |
+          echo "NEXORA_MANUAL_RUNNER_DIAGNOSTIC=STARTED"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          echo "RUNNER_NAME=$RUNNER_NAME"

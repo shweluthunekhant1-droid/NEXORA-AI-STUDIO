@@ -35,10 +35,9 @@ The three model files total about 16.9 GB. The notebook downloads them directly 
 
 ## Import into NEXORA
 
-1. Download the generated MP4 from Kaggle's notebook output.
-2. Open the matching project and scene in NEXORA Studio.
-3. Use that scene's video upload control.
-4. Confirm the clip appears in the scene and run the NEXORA render/verification flow.
+The notebook now offers an optional direct HTTPS upload after MP4 validation. In Kaggle Add-ons → Secrets, configure `NEXORA_BASE_URL`, `NEXORA_PROJECT_ID`, and `NEXORA_API_TOKEN`. The server must use NEXORA shared-token authentication; the token is read from Kaggle Secrets and is never printed. Set `SCENE_NUMBER` in the upload cell to the target scene. The upload cell verifies the API response and scene number. If secrets are absent, the notebook safely skips direct upload.
+
+For Supabase-authenticated deployments, do not put a service-role key or database secret in Kaggle. Use the normal signed-in Studio scene upload flow instead. Manual fallback: download the generated MP4 from Kaggle, open the matching project and scene in NEXORA Studio, use that scene's video upload control, then confirm the clip appears and run the NEXORA render/verification flow.
 
 NEXORA's existing scene upload endpoint accepts valid video files up to 100 MB; persistent storage may impose a lower per-file limit. If the clip exceeds the displayed limit, reduce resolution/frame count or export a smaller file. Do not label an uploaded clip as a native NEXORA-generated Wan job: the provenance is correctly recorded as `uploaded`.
 
@@ -47,6 +46,7 @@ NEXORA's existing scene upload endpoint accepts valid video files up to 100 MB; 
 - No Kaggle account has been accessed from this repository change.
 - No GPU has been allocated, and no model weights have been downloaded in a live Kaggle session.
 - No Wan video has been generated or imported yet.
+- The optional Kaggle-to-NEXORA upload code has been added to the notebook, but has not been tested against a live authenticated NEXORA deployment.
 - Kaggle GPU availability, quotas, disk space, and regional account availability must be confirmed in the user's own Kaggle account.
 
 A successful notebook setup is not proof of a generated video. Only a valid MP4 produced by Wan 2.2 and uploaded into the correct NEXORA scene completes this test.

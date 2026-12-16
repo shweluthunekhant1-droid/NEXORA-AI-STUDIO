@@ -23,7 +23,7 @@ This is the operator checklist for moving the open-source worker integration fro
 - [ ] Media toolchain smoke test passes inside the built image.
 - [ ] No unresolved security review comments or known critical vulnerabilities remain.
 
-A workflow marked failed with zero steps and no runner logs is an infrastructure/runner failure signal, not proof that the Python tests failed. It is still a release blocker until the workflow can execute successfully.
+A workflow rejected before runner allocation is an infrastructure/account restriction, not evidence that the Python tests failed. It remains a release blocker until the required checks can be executed by a permitted, reliable method.
 
 ## Gate 1 — identity, secrets and storage
 
@@ -46,7 +46,7 @@ Do not switch `NEXORA_STORAGE_BACKEND`, `NEXORA_AUTH_MODE`, or Supabase secrets 
 - [ ] A live GPU worker is running under an operator-controlled account.
 - [ ] The worker is reachable only through an authenticated HTTPS gateway.
 - [ ] `NEXORA_WAN_BASE_URL`, approved workflow JSON, and prompt node ID are configured server-side.
-- [ ] Readiness reports a visible GPU, expected workflow nodes, and verified model selections.
+- [ ] Readiness reports a visible GPU, expected workflow nodes, and selected model names.
 - [ ] The exact model files are present and their hashes/sizes are recorded.
 - [ ] A real prompt has produced an MP4/WebM output.
 - [ ] The output was downloaded, decoded/probed, uploaded to the intended project, and played back from NEXORA.
@@ -106,7 +106,7 @@ Also verify export/render, mobile layout, session expiry, logout, and recovery f
 ## Gate 5 — controlled deployment
 
 - [ ] Choose the exact release commit and record its SHA.
-- [ ] Confirm all required CI checks are green on that SHA.
+- [ ] Confirm all required CI checks are green on that SHA, or document an approved equivalent verification method if Actions remain unavailable.
 - [ ] Back up the production database and media before migration.
 - [ ] Deploy to a preview/staging service first.
 - [ ] Run health, authentication, storage, and end-to-end smoke tests.
@@ -128,13 +128,11 @@ The zero-budget profile is suitable for development and manual demonstrations on
 
 Update this section only when new evidence is collected.
 
-- PR #31: open; not merged.
-- CI: latest observed attempts failed before any job steps were reported; logs unavailable. CI is not green.
-- Hosted-runner probe: minimal workflow run `48760333501` (2026-12-11 10:05:38 UTC) failed before runner allocation. The job API reports `runner_id=0`, empty `runner_name`, `steps=[]`, label `ubuntu-latest`, and no logs. The full CI run `48760333375` has the same pre-run signature.
-- A second probe compared both standard labels in run `48760904344`: `ubuntu-latest` job `149900264785` and `ubuntu-slim` job `149900265419` both failed before steps; the job-list API reports `steps=null` and no runner logs. The full CI run `48760904436` failed at the same time. This makes a single runner-label/pool mismatch less likely, but does not identify the backend cause.
-- These observations rule out the Python test commands and Docker build as the cause of this specific startup failure; the underlying account/repository/platform rejection reason remains unconfirmed.
-- GitHub Status was checked after the initial probe: Actions showed operational and no matching active incident was listed. This does not rule out an account- or repository-specific restriction.
+- PR #31: open; not merged. Observed head: `04787aaaf32d4db3acfd78a0d182bbd781e8a5a1`.
+- GitHub Actions: latest inspected run annotations explicitly state that the job was not started because recent account payments failed or the spending limit needs to be increased. This is an account billing/spending restriction before runner steps, not a reported Python, UI, Docker, or migration test failure.
+- Zero-budget decision: do not add a payment method, upgrade, increase spending limits, or repeatedly rerun blocked workflows. Use local/offline checks and other genuinely free verification routes; do not describe Actions as green.
+- Historical runner probes also failed before allocation. Those earlier observations were inconclusive about the underlying cause; the later billing annotation supplies the specific reason for the current block.
 - Kaggle: notebook workflow exists; no live worker endpoint is established by this repository change.
 - Render: preview service remains on its existing deployment branch; do not switch it based on this PR alone.
-- Wan/Kokoro/ACE-Step: adapters and UI controls exist; live endpoint and end-to-end generation are not verified.
-- Production release: blocked pending all gates above.
+- Wan/Kokoro/ACE-Step: adapters and UI controls exist; live endpoints and end-to-end generation are not verified.
+- Production release: blocked pending the required source, security, storage, GPU, lifecycle, and end-to-end gates above.

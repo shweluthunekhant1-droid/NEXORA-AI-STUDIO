@@ -237,7 +237,7 @@ def _ace_audio_path(file_url: str) -> str:
         if unquote(audio_path) != audio_path:
             raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
     if (
-        not audio_path.startswith("/")
+        not audio_path.startswith("/outputs/")
         or "\\" in audio_path
         or any(ord(char) < 32 or ord(char) == 127 for char in audio_path)
         or any(part in {".", ".."} for part in audio_path.split("/"))

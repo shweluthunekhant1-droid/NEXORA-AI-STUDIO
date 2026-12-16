@@ -144,6 +144,12 @@ class Round3MediaAdapterTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(OpenSourceAdapterError):
                 _ace_audio_path(url)
 
+    def test_ace_audio_path_rejects_paths_outside_output_directory(self):
+        from app.providers.round3_media_adapters import _ace_audio_path
+        for unsafe in ("/etc/passwd", "/app/.env", "/home/worker/private.mp3"):
+            with self.subTest(path=unsafe), self.assertRaises(OpenSourceAdapterError):
+                _ace_audio_path("/v1/audio?path=" + unsafe)
+
     def test_ace_audio_path_accepts_safe_nested_output(self):
         from app.providers.round3_media_adapters import _ace_audio_path
         self.assertEqual(

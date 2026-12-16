@@ -128,7 +128,7 @@ The zero-budget profile is suitable for development and manual demonstrations on
 
 Update this section only when new evidence is collected.
 
-- PR #31: open; not merged. Observed head: `04787aaaf32d4db3acfd78a0d182bbd781e8a5a1`.
+- PR #31: open; not merged. Its current branch includes the release-gate billing clarification and ACE-Step output-path hardening.
 - GitHub Actions: latest inspected run annotations explicitly state that the job was not started because recent account payments failed or the spending limit needs to be increased. This is an account billing/spending restriction before runner steps, not a reported Python, UI, Docker, or migration test failure.
 - Zero-budget decision: do not add a payment method, upgrade, increase spending limits, or repeatedly rerun blocked workflows. Use local/offline checks and other genuinely free verification routes; do not describe Actions as green.
 - Historical runner probes also failed before allocation. Those earlier observations were inconclusive about the underlying cause; the later billing annotation supplies the specific reason for the current block.

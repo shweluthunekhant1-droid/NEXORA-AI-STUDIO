@@ -45,6 +45,7 @@ def main():
         "details", "scenes", "renderMessage", "separateExports",
         "generationStatus", "generationCapability", "generationScene", "generationPaidConfirm",
         "generationPollButton", "generatedMedia", "providerStatusPanel", "cloudSmokeButton", "cloudSmokeMessage",
+        "openSourceActions", "openSourceActionStatus", "openSourceActionMedia", "wanPollButton", "acePollButton",
     )
     missing = [item for item in required_ids if f'id="{item}"' not in source]
     if missing:
@@ -54,6 +55,7 @@ def main():
         "/health", "/providers", "/projects", "/scenes/",
         "/image", "/video", "/audio/", "/render", "/admin/storage-smoke",
         "/admin/cloud-backup", "/admin/cloud-restore", "/generation-jobs",
+        "/ai/video-worker/readiness", "/ai/video", "/ai/voice", "/ai/music",
     )
     missing_routes = [route for route in required_routes if route not in source]
     if missing_routes:
@@ -76,6 +78,18 @@ def main():
     missing_navigation = [marker for marker in required_navigation if marker not in source]
     if missing_navigation:
         raise SystemExit("FAIL: section-based Studio navigation is incomplete: " + ", ".join(missing_navigation))
+
+    required_generation_ux = (
+        "generation-flow", "generation-step", "generationPromptPreset",
+        "applyNexoraPromptPreset", "generationPromptCount",
+        "Provider check required", "Review",
+        "checkWanWorkerReadiness", "startWanVideo", "pollWanVideo",
+        "generateKokoroVoice", "startAceMusic", "pollAceMusic",
+    )
+    missing_generation_ux = [marker for marker in required_generation_ux if marker not in source]
+    if missing_generation_ux:
+        raise SystemExit("FAIL: guided AI generation workspace is incomplete: " +
+                         ", ".join(missing_generation_ux))
 
     if "Live စမ်းသပ်ပြီး အောင်မြင်ထားသည်" in source:
         raise SystemExit("FAIL: UI still overstates storage health as a completed round-trip test.")

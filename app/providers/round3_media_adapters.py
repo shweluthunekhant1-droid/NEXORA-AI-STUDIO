@@ -8,11 +8,21 @@ from __future__ import annotations
 import json
 import os
 import re
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 
 from app.providers.open_source_adapters import OpenSourceAdapterError, _base_url
+
+
+
+def _worker_auth(prefix: str):
+    """Optional HTTP Basic authentication for a protected worker/API-builder endpoint."""
+    username = os.getenv(f"{prefix}_API_USERNAME", "").strip()
+    password = os.getenv(f"{prefix}_API_PASSWORD", "")
+    if bool(username) != bool(password):
+        raise OpenSourceAdapterError(f"{prefix} API username and password must both be configured.")
+    return httpx.BasicAuth(username, password) if username else None
 
 
 def _workflow(env_name: str, node_env: str, prompt: str) -> dict:
@@ -43,7 +53,7 @@ async def submit_wan_video(prompt: str) -> str:
     base = _base_url("NEXORA_WAN_BASE_URL")
     graph = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", prompt.strip())
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             response.raise_for_status()
             payload = response.json()
@@ -61,7 +71,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
         raise OpenSourceAdapterError("Invalid Wan job ID.")
     base = _base_url("NEXORA_WAN_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             response = await client.get(f"{base}/history/{prompt_id}")
             response.raise_for_status()
             record = response.json().get(prompt_id)
@@ -82,9 +92,7 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             filename = str(media.get("filename") or "")
             subfolder = str(media.get("subfolder") or "")
             kind = str(media.get("type") or "output")
-            if (not filename or len(filename) > 255 or "/" in filename or "\\\\" in filename
-                    or kind not in {"output", "temp"} or ".." in subfolder or subfolder.startswith("/")):
-                raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
+            _validate_comfy_video_location(filename, subfolder, kind)
             file_response = await client.get(
                 f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": kind}
             )
@@ -116,7 +124,7 @@ async def generate_kokoro_voice(text: str, voice: str | None = None) -> tuple[st
         raise OpenSourceAdapterError("A valid Kokoro voice must be configured by the operator.")
     base = _base_url("NEXORA_KOKORO_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=False, auth=_worker_auth("NEXORA_KOKORO")) as client:
             response = await client.post(
                 f"{base}/v1/audio/speech",
                 json={"model": model, "input": spoken, "voice": selected_voice, "response_format": "wav"},
@@ -149,7 +157,7 @@ async def submit_ace_music(prompt: str, duration_seconds: int = 30) -> str:
         "use_random_seed": True,
     }
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/release_task", json=payload)
             response.raise_for_status()
             result = response.json()
@@ -168,7 +176,7 @@ async def get_ace_music_status(task_id: str) -> dict:
         raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
     base = _base_url("NEXORA_MUSIC_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
             response.raise_for_status()
             result = response.json()
@@ -186,6 +194,28 @@ async def get_ace_music_status(task_id: str) -> dict:
     return {"status": "processing"}
 
 
+
+def _validate_comfy_video_location(filename: str, subfolder: str, file_type: str) -> None:
+    """Reject traversal and encoded separators in ComfyUI video references."""
+    if (
+        not filename
+        or len(filename) > 255
+        or any(char in filename for char in ("/", "\\", "%", "?", "#"))
+        or any(ord(char) < 32 or ord(char) == 127 for char in filename)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid video filename.")
+    segments = subfolder.split("/")
+    if (
+        file_type not in {"output", "temp"}
+        or "\\" in subfolder
+        or "%" in subfolder
+        or subfolder.startswith("/")
+        or any(segment in {".", ".."} for segment in segments)
+        or any(ord(char) < 32 or ord(char) == 127 for char in subfolder)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid video location.")
+
+
 def _ace_audio_path(file_url: str) -> str:
     """Accept only the ACE-Step relative audio route; never follow a result URL host."""
     parsed = urlparse(str(file_url))
@@ -194,8 +224,24 @@ def _ace_audio_path(file_url: str) -> str:
     if parsed.scheme or parsed.netloc or parsed.path != "/v1/audio" or len(audio_paths) != 1:
         raise OpenSourceAdapterError("ACE-Step returned an unsupported audio reference.")
     audio_path = audio_paths[0]
-    if (not audio_path.startswith("/") or "\\\\" in audio_path
-            or any(part in {".", ".."} for part in audio_path.split("/"))):
+    # Decode repeatedly before checking path segments. parse_qs decodes once,
+    # but a worker could return a double-encoded traversal such as %252e%252e.
+    for _ in range(8):
+        decoded = unquote(audio_path)
+        if decoded == audio_path:
+            break
+        audio_path = decoded
+    else:
+        # Refuse pathological/deeply encoded paths rather than risk a later
+        # component decoding traversal after this validation has completed.
+        if unquote(audio_path) != audio_path:
+            raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
+    if (
+        not audio_path.startswith("/outputs/")
+        or "\\" in audio_path
+        or any(ord(char) < 32 or ord(char) == 127 for char in audio_path)
+        or any(part in {".", ".."} for part in audio_path.split("/"))
+    ):
         raise OpenSourceAdapterError("ACE-Step returned an invalid audio file reference.")
     return audio_path
 
@@ -207,7 +253,7 @@ async def get_ace_music_audio(task_id: str) -> tuple[str, bytes] | None:
         raise OpenSourceAdapterError("Invalid ACE-Step task ID.")
     base = _base_url("NEXORA_MUSIC_BASE_URL")
     try:
-        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, auth=_worker_auth("NEXORA_MUSIC")) as client:
             response = await client.post(f"{base}/query_result", json={"task_id_list": [task_id]})
             response.raise_for_status()
             payload = response.json()
@@ -254,7 +300,7 @@ async def check_wan_worker() -> dict:
     base = _base_url("NEXORA_WAN_BASE_URL")
     workflow = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", "NEXORA_WORKER_PREFLIGHT")
     try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
             stats_response = await client.get(f"{base}/system_stats")
             stats_response.raise_for_status()
             queue_response = await client.get(f"{base}/queue")

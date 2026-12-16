@@ -70,6 +70,27 @@ async def generate_script(idea: str, language: str) -> dict:
     return {"model": model, "text": content.strip()[:24000]}
 
 
+def _validate_comfy_image_location(filename: str, subfolder: str, file_type: str) -> None:
+    """Reject traversal, encoded separators, and control characters in image references."""
+    if (
+        not filename
+        or len(filename) > 255
+        or any(char in filename for char in ("/", "\\", "%", "?", "#"))
+        or any(ord(char) < 32 or ord(char) == 127 for char in filename)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid image filename.")
+    segments = subfolder.split("/")
+    if (
+        file_type not in {"output", "temp", "input"}
+        or "\\" in subfolder
+        or "%" in subfolder
+        or subfolder.startswith("/")
+        or any(segment in {".", ".."} for segment in segments)
+        or any(ord(char) < 32 or ord(char) == 127 for char in subfolder)
+    ):
+        raise OpenSourceAdapterError("ComfyUI returned an invalid image location.")
+
+
 def _comfy_workflow(prompt: str) -> dict:
     raw = os.getenv("NEXORA_COMFYUI_WORKFLOW_JSON", "").strip()
     node_id = os.getenv("NEXORA_COMFYUI_PROMPT_NODE_ID", "").strip()
@@ -136,10 +157,7 @@ async def get_comfy_image(prompt_id: str) -> tuple[str, bytes] | None:
             filename = str(image_info.get("filename") or "")
             subfolder = str(image_info.get("subfolder") or "")
             file_type = str(image_info.get("type") or "output")
-            if not filename or len(filename) > 255 or "/" in filename or "\\" in filename:
-                raise OpenSourceAdapterError("ComfyUI returned an invalid image filename.")
-            if file_type not in {"output", "temp", "input"} or ".." in subfolder or subfolder.startswith("/"):
-                raise OpenSourceAdapterError("ComfyUI returned an invalid image location.")
+            _validate_comfy_image_location(filename, subfolder, file_type)
             image_response = await client.get(
                 f"{base}/view",
                 params={"filename": filename, "subfolder": subfolder, "type": file_type},

@@ -39,6 +39,35 @@ class OpenSourceAdapterTests(unittest.TestCase):
             with self.assertRaises(OpenSourceAdapterError):
                 _comfy_workflow("prompt")
 
+    def test_comfy_image_location_rejects_windows_path_traversal(self):
+        from app.providers.open_source_adapters import _validate_comfy_image_location
+        for subfolder in (r"..\\secret", r"outputs\\..\\secret"):
+            with self.assertRaises(OpenSourceAdapterError):
+                _validate_comfy_image_location("image.png", subfolder, "output")
+
+    def test_comfy_image_location_accepts_safe_output(self):
+        from app.providers.open_source_adapters import _validate_comfy_image_location
+        self.assertIsNone(_validate_comfy_image_location("image.png", "renders/scene1", "output"))
+
+    def test_comfy_image_location_rejects_encoded_traversal_and_controls(self):
+        from app.providers.open_source_adapters import _validate_comfy_image_location
+        unsafe = (
+            ("image%2fsecret.png", "renders", "output"),
+            ("image.png", "renders/%2e%2e/secret", "output"),
+            ("image.png", "renders/%252e%252e/secret", "output"),
+            ("image.png", "renders/scene\x00", "output"),
+        )
+        for filename, subfolder, file_type in unsafe:
+            with self.subTest(filename=filename, subfolder=subfolder), self.assertRaises(OpenSourceAdapterError):
+                _validate_comfy_image_location(filename, subfolder, file_type)
+
+    def test_comfy_image_location_rejects_single_backslashes(self):
+        from app.providers.open_source_adapters import _validate_comfy_image_location
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_image_location("image" + chr(92) + "secret.png", "renders", "output")
+        with self.assertRaises(OpenSourceAdapterError):
+            _validate_comfy_image_location("image.png", "renders" + chr(92) + "secret", "output")
+
     def test_catalog_reports_configured_but_not_tested(self):
         env = {"NEXORA_OLLAMA_BASE_URL": "https://ollama.example", "NEXORA_OLLAMA_MODEL": "qwen2.5:3b"}
         with patch.dict(os.environ, env, clear=True):

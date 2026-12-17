@@ -94,6 +94,56 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(result["scene_image_base64"]), image_data)
         self.assertEqual(project["open_source_jobs"][0]["status"], "processing")
 
+    def test_wan_clip_is_attached_only_after_h264_and_duration_verification(self):
+        import tempfile
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.main import _attach_wan_video_asset
+
+        project_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = {"scenes": [{"scene": 1}]}
+            job = {"request_id": "a" * 32, "scene_number": 1, "status": "processing"}
+            with patch("app.main.ASSETS", root / "assets"), \
+                 patch("app.main.EXPORTS", root / "exports"), \
+                 patch("app.main.persistence.supabase_enabled", return_value=False), \
+                 patch("app.main.enforce_project_quota"), \
+                 patch("app.main.storage.upload_object"), \
+                 patch("app.main.verify_rendered_video", return_value={
+                     "verified": True, "video_codec": "h264", "duration_seconds": 5.04
+                 }), \
+                 patch("app.main.save_project"):
+                result = _attach_wan_video_asset(project_id, root / "project.json", project, job, "mp4", b"\x00\x00\x00\x18ftypisomvideo")
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(job["status"], "completed")
+            self.assertEqual(project["scenes"][0]["video_source"], "wan2.2")
+
+    def test_wan_clip_shorter_than_acceptance_duration_is_rejected(self):
+        import tempfile
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app.main import _attach_wan_video_asset
+
+        project_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            project = {"scenes": [{"scene": 1}]}
+            job = {"request_id": "b" * 32, "scene_number": 1, "status": "processing"}
+            with patch("app.main.ASSETS", root / "assets"), \
+                 patch("app.main.EXPORTS", root / "exports"), \
+                 patch("app.main.persistence.supabase_enabled", return_value=False), \
+                 patch("app.main.verify_rendered_video", return_value={
+                     "verified": True, "video_codec": "h264", "duration_seconds": 2.04
+                 }):
+                with self.assertRaises(HTTPException) as raised:
+                    _attach_wan_video_asset(project_id, root / "project.json", project, job, "mp4", b"\x00\x00\x00\x18ftypisomvideo")
+            self.assertEqual(raised.exception.status_code, 422)
+            self.assertNotIn("video", project["scenes"][0])
+
     def test_kaggle_worker_readiness_uses_recent_project_heartbeat(self):
         import os
         from pathlib import Path

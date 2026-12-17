@@ -29,3 +29,8 @@ Never put endpoint credentials or model files in the browser or source control. 
 ## Verification boundary
 
 This round adds adapters and unit tests. It does not configure any endpoint, download model weights, execute a generation request, or prove a generated video/audio asset. Catalogue status `configured_not_tested` only means required environment values exist. Real generation and storage acceptance are deferred to Round 4.
+
+
+## Temporary Kaggle pull-worker mode
+
+For zero-budget Kaggle GPU sessions, set `NEXORA_WAN_EXECUTION_MODE=kaggle_pull` instead of configuring a public ComfyUI endpoint. The Studio queues a scene job; the Kaggle notebook polls the authenticated `/ai/video-worker/next` endpoint over outbound HTTPS, receives the selected scene image and prompt, runs the local ComfyUI workflow, and posts the MP4 to the authenticated completion endpoint. No tunnel or inbound Kaggle port is exposed. Configure Kaggle Secrets `NEXORA_BASE_URL`, `NEXORA_PROJECT_ID`, and `NEXORA_API_TOKEN`, then run notebook Section 10 after Sections 0–5. The Kaggle session must remain active while jobs are processed; it is not a persistent worker.

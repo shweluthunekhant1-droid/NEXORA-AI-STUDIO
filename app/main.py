@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -1119,6 +1120,10 @@ class OpenSourceVideoRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=3000)
 
 
+class OpenSourceWorkerFailureRequest(BaseModel):
+    error: str = Field(default="Wan worker reported a generation failure.", min_length=1, max_length=500)
+
+
 def _load_wan_scene_image(project_id: str, scene: dict) -> tuple[bytes | None, str | None]:
     """Load only the selected scene's own project-scoped image for Wan image-to-video."""
     image_reference = scene.get("image")
@@ -1159,6 +1164,55 @@ def _load_wan_scene_image(project_id: str, scene: dict) -> tuple[bytes | None, s
     if not valid_image:
         raise HTTPException(status_code=422, detail="The selected scene image does not match its file signature.")
     return data, extension
+
+
+def _attach_wan_video_asset(project_id: str, path: Path, project: dict, job: dict, extension: str, data: bytes) -> dict:
+    """Validate and attach one generated Wan clip to its project scene."""
+    if extension not in {"mp4", "webm"} or not data or len(data) > MAX_VIDEO_SIZE:
+        raise HTTPException(status_code=422, detail="Generated video failed the supported format or size check.")
+    if extension == "mp4":
+        check_path = EXPORTS / (".wan-check-" + uuid.uuid4().hex + ".mp4")
+        try:
+            check_path.write_bytes(data)
+            verify_rendered_video(check_path, require_audio=False)
+        except (OSError, RuntimeError) as exc:
+            raise HTTPException(status_code=422, detail="Wan output failed MP4 stream verification.") from None
+        finally:
+            try:
+                check_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    safe_id = str(uuid.UUID(project_id))
+    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+        raise HTTPException(status_code=413, detail="Generated video exceeds the private storage per-file limit.")
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, VIDEO_TYPES[extension])
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail="Generated video could not be saved to project storage.") from None
+    (folder / filename).write_bytes(data)
+    video_url = f"/projects/{safe_id}/video-assets/{filename}"
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
+    scene["video"] = video_url
+    scene["video_source"] = "wan2.2"
+    job["status"] = "completed"
+    job["video_url"] = video_url
+    job["size_bytes"] = len(data)
+    job["completed_at"] = int(time.time())
+    save_project(path, project)
+    return {
+        "status": "completed",
+        "request_id": job["request_id"],
+        "scene": job["scene_number"],
+        "video_url": video_url,
+        "size_bytes": len(data),
+    }
 
 
 class OpenSourceVoiceRequest(BaseModel):

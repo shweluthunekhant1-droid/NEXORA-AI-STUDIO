@@ -1235,19 +1235,31 @@ async def queue_open_source_video(project_id: str, request: OpenSourceVideoReque
                   if int(item.get("scene", 0)) == request.scene_number), None)
     if scene is None:
         raise HTTPException(status_code=404, detail="Scene not found.")
-    image_data, image_extension = _load_wan_scene_image(project_id, scene)
-    try:
-        provider_prompt_id = await submit_wan_video(
-            request.prompt,
-            image_data=image_data,
-            image_extension=image_extension,
-        )
-    except OpenSourceAdapterError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "comfyui").strip().lower()
+    if execution_mode not in {"comfyui", "kaggle_pull"}:
+        raise HTTPException(status_code=503, detail="NEXORA_WAN_EXECUTION_MODE must be comfyui or kaggle_pull.")
     request_id = uuid.uuid4().hex
+    provider_prompt_id = None
+    image_data = None
+    image_extension = None
+    if execution_mode == "kaggle_pull":
+        image_data, image_extension = _load_wan_scene_image(project_id, scene)
+        if not image_data:
+            raise HTTPException(status_code=409, detail="Add a scene image before queueing a Kaggle Wan image-to-video job.")
+    else:
+        image_data, image_extension = _load_wan_scene_image(project_id, scene)
+        try:
+            provider_prompt_id = await submit_wan_video(
+                request.prompt,
+                image_data=image_data,
+                image_extension=image_extension,
+            )
+        except OpenSourceAdapterError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
     job = {
         "request_id": request_id,
         "provider_prompt_id": provider_prompt_id,
+        "worker_mode": execution_mode,
         "engine": "wan2.2",
         "capability": "video",
         "scene_number": request.scene_number,
@@ -1277,6 +1289,13 @@ async def check_open_source_video(project_id: str, request_id: str):
         raise HTTPException(status_code=404, detail="Wan video job not found.")
     if job.get("status") == "completed":
         return {"status": "completed", "request_id": request_id, "video_url": job.get("video_url")}
+    if job.get("worker_mode") == "kaggle_pull":
+        return {
+            "status": job.get("status", "queued"),
+            "request_id": request_id,
+            "error": job.get("error"),
+            "message": "Kaggle pull worker has not completed this scene yet.",
+        }
     try:
         output = await get_wan_video(job.get("provider_prompt_id", ""))
         if output is None:
@@ -1289,43 +1308,8 @@ async def check_open_source_video(project_id: str, request_id: str):
         save_project(path, project)
         raise HTTPException(status_code=502, detail=str(exc)) from None
 
-    if extension not in {"mp4", "webm"} or not data or len(data) > MAX_VIDEO_SIZE:
-        job["status"] = "failed"
-        job["error"] = "Generated video failed the supported format or size check."
-        save_project(path, project)
-        raise HTTPException(status_code=422, detail=job["error"])
-    safe_id = str(uuid.UUID(project_id))
-    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
-        job["status"] = "failed"
-        job["error"] = "Generated video exceeds the private storage per-file limit."
-        save_project(path, project)
-        raise HTTPException(status_code=413, detail=job["error"])
-    filename = f"{uuid.uuid4().hex}.{extension}"
-    folder = ASSETS / safe_id
-    folder.mkdir(parents=True, exist_ok=True)
-    enforce_project_quota(safe_id, len(data))
-    try:
-        storage.upload_object(safe_id, filename, data, VIDEO_TYPES[extension])
-    except storage.StorageError as exc:
-        job["status"] = "failed"
-        job["error"] = "Generated video could not be saved to project storage."
-        save_project(path, project)
-        raise HTTPException(status_code=503, detail=str(exc)) from None
-    (folder / filename).write_bytes(data)
-    video_url = f"/projects/{safe_id}/video-assets/{filename}"
-    scene = next((item for item in project.get("scenes", [])
-                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
-    if scene is None:
-        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
-    scene["video"] = video_url
-    scene["video_source"] = "wan2.2"
-    job["status"] = "completed"
-    job["video_url"] = video_url
-    job["size_bytes"] = len(data)
-    job["completed_at"] = int(time.time())
-    save_project(path, project)
-    return {"status": "completed", "request_id": request_id,
-            "scene": job["scene_number"], "video_url": video_url, "size_bytes": len(data)}
+    result = _attach_wan_video_asset(project_id, path, project, job, extension, data)
+    return result
 
 
 @app.post("/projects/{project_id}/ai/video/{request_id}/retry")
@@ -1345,8 +1329,26 @@ async def retry_open_source_video(project_id: str, request_id: str):
     attempts = int(job.get("attempt_count", 1) or 1)
     if attempts >= 3:
         raise HTTPException(status_code=409, detail="The maximum of three video attempts has been reached.")
+    if job.get("worker_mode") == "kaggle_pull":
+        job["status"] = "queued"
+        job["attempt_count"] = attempts + 1
+        job.pop("error", None)
+        job.pop("worker_claimed_at", None)
+        job["retried_at"] = int(time.time())
+        save_project(path, project)
+        return {"status": "queued", "request_id": request_id,
+                "attempt_count": job["attempt_count"], "engine": "wan2.2"}
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
+    image_data, image_extension = _load_wan_scene_image(project_id, scene)
     try:
-        provider_prompt_id = await submit_wan_video(str(job.get("prompt") or ""))
+        provider_prompt_id = await submit_wan_video(
+            str(job.get("prompt") or ""),
+            image_data=image_data,
+            image_extension=image_extension,
+        )
     except OpenSourceAdapterError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     job["provider_prompt_id"] = provider_prompt_id
@@ -1364,6 +1366,15 @@ async def get_open_source_video_worker_readiness(project_id: str):
     """Run a read-only ComfyUI/GPU/model-selection preflight."""
     _require_open_source_provider_auth()
     read_project(project_path(project_id))
+    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "comfyui").strip().lower()
+    if execution_mode == "kaggle_pull":
+        return {
+            "status": "kaggle_pull_mode",
+            "worker_connected": False,
+            "message": "Start the NEXORA Kaggle pull-worker cell. The worker connects outbound over HTTPS; no public ComfyUI tunnel is required.",
+            "video_generation_verified": False,
+            "generation_test_required": True,
+        }
     try:
         return await check_wan_worker()
     except OpenSourceAdapterError as exc:

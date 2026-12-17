@@ -1387,7 +1387,7 @@ async def get_open_source_video_worker_readiness(project_id: str):
         raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
-@app.get("/projects/{project_id}/ai/video-worker/next")
+@app.post("/projects/{project_id}/ai/video-worker/next")
 def claim_kaggle_wan_job(project_id: str):
     """Claim one queued scene job for the authenticated outbound Kaggle worker."""
     _require_open_source_provider_auth()

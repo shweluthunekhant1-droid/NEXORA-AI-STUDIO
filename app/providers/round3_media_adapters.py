@@ -137,7 +137,9 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             record = response.json().get(prompt_id)
             if not isinstance(record, dict):
                 return None
-            if (record.get("status") or {}).get("status_str") == "error":
+            job_status = record.get("status") or {}
+            state = str(job_status.get("status_str") or "").lower()
+            if state in {"error", "failed"}:
                 raise OpenSourceAdapterError("Wan video workflow failed. Check the model and workflow.")
             media = None
             for output in (record.get("outputs") or {}).values():
@@ -148,6 +150,8 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
                     media = candidates[0]
                     break
             if not media:
+                if state in {"success", "completed"} or job_status.get("completed") is True:
+                    raise OpenSourceAdapterError("Wan job completed without a video output.")
                 return None
             filename = str(media.get("filename") or "")
             subfolder = str(media.get("subfolder") or "")

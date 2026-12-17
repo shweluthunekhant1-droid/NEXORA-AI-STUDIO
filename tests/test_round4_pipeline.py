@@ -94,6 +94,24 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(result["scene_image_base64"]), image_data)
         self.assertEqual(project["open_source_jobs"][0]["status"], "processing")
 
+    def test_generated_video_asset_can_be_read_from_private_storage(self):
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.main import get_project_video
+
+        project_id = str(uuid.uuid4())
+        video_bytes = b"\x00\x00\x00\x18ftypisom" + b"video-data"
+        with patch("app.main.project_path", return_value=Path("/tmp/nexora-test-project.json")), \
+             patch("app.main.read_project", return_value={"id": project_id}), \
+             patch("app.main.ASSETS", Path("/tmp/nexora-empty-assets")), \
+             patch("app.main.persistence.supabase_enabled", return_value=True), \
+             patch("app.main.storage.download_object", return_value=video_bytes) as download:
+            response = get_project_video(project_id, "c" * 32 + ".mp4")
+        self.assertEqual(response.body, video_bytes)
+        self.assertEqual(response.media_type, "video/mp4")
+        download.assert_called_once_with(project_id, "c" * 32 + ".mp4")
+
     def test_wan_scene_image_loader_is_part_of_the_video_route(self):
         import inspect
         from app.main import queue_open_source_video, _load_wan_scene_image

@@ -1,6 +1,6 @@
 /* NEXORA Round 4 — open-source film pipeline controls. */
 (() => {
-  const state = { videoJob: null, musicJob: null };
+  const state = { videoJob: null, videoProjectId: null, musicJob: null };
   const el = (tag, attrs = {}, text = "") => {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -75,6 +75,7 @@
           body:JSON.stringify({scene_number:sceneNumber,prompt})
         });
         state.videoJob = result.request_id;
+        state.videoProjectId = id;
         videoPoll.disabled = false;
         videoRetry.disabled = true;
         status(videoStatus, "Video job queued: " + result.request_id);
@@ -82,7 +83,7 @@
     });
     videoPoll.addEventListener("click", async () => {
       const id = getProjectId();
-      if (!id || !state.videoJob) return;
+      if (!id || !state.videoJob || state.videoProjectId !== id) return;
       status(videoStatus, "Checking Wan video output...");
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video/" + encodeURIComponent(state.videoJob));
@@ -124,11 +125,16 @@
       if (!id) return;
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/film/jobs");
+        state.videoJob = null;
+        state.videoProjectId = id;
+        videoPoll.disabled = true;
+        videoRetry.disabled = true;
         const latest = [...(result.jobs || [])].reverse().find(item =>
           item.capability === "video" && ["queued", "processing", "failed"].includes(item.status)
         );
         if (!latest) return;
         state.videoJob = latest.request_id;
+        state.videoProjectId = id;
         videoPoll.disabled = false;
         videoRetry.disabled = latest.status !== "failed";
         status(videoStatus, latest.status === "failed"

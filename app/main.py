@@ -1319,7 +1319,11 @@ async def check_open_source_video(project_id: str, request_id: str):
         raise HTTPException(status_code=502, detail=str(exc)) from None
 
     try:
-        return _attach_wan_video_asset(project_id, path, project, job, extension, data)
+        result = _attach_wan_video_asset(project_id, path, project, job, extension, data)
+        worker = project.setdefault("open_source_video_worker", {})
+        worker.update({"name": "kaggle-pull", "last_seen_at": int(time.time()), "status": "idle"})
+        save_project(path, project)
+        return result
     except HTTPException as exc:
         job["status"] = "failed"
         job["error"] = str(exc.detail)[:300]
@@ -1380,13 +1384,19 @@ async def retry_open_source_video(project_id: str, request_id: str):
 async def get_open_source_video_worker_readiness(project_id: str):
     """Report Kaggle pull mode or run a read-only ComfyUI/GPU/model preflight."""
     _require_open_source_provider_auth()
-    read_project(project_path(project_id))
+    project = read_project(project_path(project_id))
     execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "kaggle_pull").strip().lower()
     if execution_mode == "kaggle_pull":
+        worker = project.get("open_source_video_worker") or {}
+        now = int(time.time())
+        last_seen = int(worker.get("last_seen_at", 0) or 0)
+        connected = bool(last_seen and now - last_seen <= 60)
         return {
             "status": "kaggle_pull_mode",
-            "worker_connected": False,
-            "message": "Start the NEXORA Kaggle pull-worker cell. The worker connects outbound over HTTPS; no public ComfyUI tunnel is required.",
+            "worker_connected": connected,
+            "worker_status": worker.get("status", "offline") if connected else "offline",
+            "worker_last_seen_at": last_seen or None,
+            "message": "Kaggle worker heartbeat is recent." if connected else "Start the NEXORA Kaggle pull-worker cell. The worker connects outbound over HTTPS; no public ComfyUI tunnel is required.",
             "video_generation_verified": False,
             "generation_test_required": True,
         }
@@ -1406,7 +1416,11 @@ def claim_kaggle_wan_job(project_id: str):
     project = read_project(path)
     jobs = project.get("open_source_jobs", [])
     now = int(time.time())
-    changed = False
+    worker = project.setdefault("open_source_video_worker", {})
+    previous_seen = int(worker.get("last_seen_at", 0) or 0)
+    heartbeat_changed = now - previous_seen >= 30 or worker.get("status") != "idle"
+    worker.update({"name": "kaggle-pull", "last_seen_at": now, "status": "idle"})
+    changed = heartbeat_changed
     for item in jobs:
         if not isinstance(item, dict) or item.get("worker_mode") != "kaggle_pull" or item.get("capability") != "video":
             continue
@@ -1440,6 +1454,7 @@ def claim_kaggle_wan_job(project_id: str):
         job["status"] = "processing"
         job["worker_claimed_at"] = now
         job["worker_name"] = "kaggle-pull"
+        worker.update({"last_seen_at": now, "status": "processing"})
         save_project(path, project)
         return {
             "status": "job",
@@ -1506,6 +1521,8 @@ def fail_kaggle_wan_job(project_id: str, request_id: str, request: OpenSourceWor
     job["status"] = "failed"
     job["error"] = request.error.strip()[:500]
     job["failed_at"] = int(time.time())
+    worker = project.setdefault("open_source_video_worker", {})
+    worker.update({"name": "kaggle-pull", "last_seen_at": int(time.time()), "status": "idle"})
     save_project(path, project)
     return {"status": "failed", "request_id": request_id}
 

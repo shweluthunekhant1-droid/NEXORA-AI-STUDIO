@@ -27,7 +27,7 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertIn(("/projects/{project_id}/ai/video/{request_id}", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video/{request_id}/retry", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video-worker/readiness", ("GET",)), routes)
-        self.assertIn(("/projects/{project_id}/ai/video-worker/next", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video-worker/next", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video-worker/{request_id}/complete", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video-worker/{request_id}/fail", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/voice", ("POST",)), routes)

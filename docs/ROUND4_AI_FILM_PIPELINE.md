@@ -69,3 +69,10 @@ The Studio now has a final-film readiness check and a separate verified-finalize
 - Missing visual assets block the finalizer. The older preview export remains available separately.
 
 This is a real MP4 assembly and file-integrity gate, not proof that external AI engines are configured. Wan 2.2, Kokoro, and ACE-Step still require compatible private workers, installed model weights/voice packs, and successful live inference. CI can test mocked orchestration and FFmpeg/ffprobe tooling, but it cannot certify those remote workers without operator-provided endpoints and real output.
+
+
+## Scene-aware Wan image-to-video input
+
+The Studio's Wan job uses the selected scene's own image asset when the configured ComfyUI workflow contains a `LoadImage` node. Configure `NEXORA_WAN_IMAGE_NODE_ID` to that node's ID. NEXORA validates the project-scoped asset reference, loads it from the private storage backend, uploads the bytes to ComfyUI's `/upload/image` endpoint, and sets the workflow's image input to the newly uploaded filename before queuing inference. This prevents a shared placeholder image from silently being used across unrelated scenes. A text-to-video workflow without a `LoadImage` node can still run without a scene image.
+
+Worker preflight reports `worker_connected_workflow_incomplete` when an image-to-video workflow has no valid configured image node. Preflight remains a configuration check only; a successful real job and saved clip are still required to prove video generation.

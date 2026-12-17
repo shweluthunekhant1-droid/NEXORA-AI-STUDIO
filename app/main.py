@@ -1238,7 +1238,7 @@ async def queue_open_source_video(project_id: str, request: OpenSourceVideoReque
                   if int(item.get("scene", 0)) == request.scene_number), None)
     if scene is None:
         raise HTTPException(status_code=404, detail="Scene not found.")
-    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "comfyui").strip().lower()
+    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "kaggle_pull").strip().lower()
     if execution_mode not in {"comfyui", "kaggle_pull"}:
         raise HTTPException(status_code=503, detail="NEXORA_WAN_EXECUTION_MODE must be comfyui or kaggle_pull.")
     request_id = uuid.uuid4().hex
@@ -1374,7 +1374,7 @@ async def get_open_source_video_worker_readiness(project_id: str):
     """Run a read-only ComfyUI/GPU/model-selection preflight."""
     _require_open_source_provider_auth()
     read_project(project_path(project_id))
-    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "comfyui").strip().lower()
+    execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "kaggle_pull").strip().lower()
     if execution_mode == "kaggle_pull":
         return {
             "status": "kaggle_pull_mode",
@@ -1393,7 +1393,7 @@ async def get_open_source_video_worker_readiness(project_id: str):
 def claim_kaggle_wan_job(project_id: str):
     """Claim one queued scene job for the authenticated outbound Kaggle worker."""
     _require_open_source_provider_auth()
-    if os.getenv("NEXORA_WAN_EXECUTION_MODE", "comfyui").strip().lower() != "kaggle_pull":
+    if os.getenv("NEXORA_WAN_EXECUTION_MODE", "kaggle_pull").strip().lower() != "kaggle_pull":
         raise HTTPException(status_code=409, detail="Kaggle pull-worker mode is not enabled.")
     path = project_path(project_id)
     project = read_project(path)

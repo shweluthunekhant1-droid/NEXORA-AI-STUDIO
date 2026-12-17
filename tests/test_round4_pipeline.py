@@ -94,6 +94,23 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(result["scene_image_base64"]), image_data)
         self.assertEqual(project["open_source_jobs"][0]["status"], "processing")
 
+    def test_kaggle_worker_readiness_uses_recent_project_heartbeat(self):
+        import os
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.main import get_open_source_video_worker_readiness
+
+        project = {"open_source_video_worker": {"name": "kaggle-pull", "last_seen_at": 150, "status": "idle"}}
+        with patch.dict(os.environ, {"NEXORA_WAN_EXECUTION_MODE": "kaggle_pull"}, clear=True), \
+             patch("app.main.auth_required", return_value=True), \
+             patch("app.main.project_path", return_value=Path("/tmp/nexora-test-project.json")), \
+             patch("app.main.read_project", return_value=project), \
+             patch("app.main.time.time", return_value=200):
+            result = get_open_source_video_worker_readiness("12345678-1234-1234-1234-123456789012")
+        self.assertTrue(result["worker_connected"])
+        self.assertEqual(result["worker_status"], "idle")
+        self.assertFalse(result["video_generation_verified"])
+
     def test_generated_video_asset_can_be_read_from_private_storage(self):
         import uuid
         from pathlib import Path

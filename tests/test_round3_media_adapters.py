@@ -22,6 +22,86 @@ class Round3MediaAdapterTests(unittest.TestCase):
         self.assertEqual(result["6"]["inputs"]["text"], "A new scene")
         self.assertEqual(result["6"]["inputs"]["clip"], ["1", 0])
 
+    def test_wan_workflow_replaces_scene_image_node(self):
+        env = {
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({
+                "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}},
+                "56": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+            }),
+            "NEXORA_WAN_PROMPT_NODE_ID": "6",
+            "NEXORA_WAN_IMAGE_NODE_ID": "56",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            result = _workflow(
+                "NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID",
+                "A scene prompt", image_name="nexora_scene_test.png",
+            )
+        self.assertEqual(result["56"]["inputs"]["image"], "nexora_scene_test.png")
+
+    def test_wan_image_to_video_rejects_missing_scene_image(self):
+        env = {
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({
+                "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}},
+                "56": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+            }),
+            "NEXORA_WAN_PROMPT_NODE_ID": "6",
+            "NEXORA_WAN_IMAGE_NODE_ID": "56",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(OpenSourceAdapterError):
+                _workflow(
+                    "NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID",
+                    "A scene prompt", require_scene_image=True,
+                )
+
+    def test_wan_submit_uploads_selected_scene_image_before_queueing(self):
+        class FakeResponse:
+            def __init__(self, payload):
+                self.payload = payload
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return self.payload
+
+        class FakeClient:
+            uploaded = False
+            queued_workflow = None
+            def __init__(self, *args, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def post(self, url, **kwargs):
+                if url.endswith("/upload/image"):
+                    self.__class__.uploaded = True
+                    return FakeResponse({"name": "nexora_scene_test.png", "subfolder": "", "type": "input"})
+                if url.endswith("/prompt"):
+                    self.__class__.queued_workflow = kwargs["json"]["prompt"]
+                    return FakeResponse({"prompt_id": "job-id-1234567890123456"})
+                raise AssertionError("Unexpected ComfyUI route: " + url)
+
+        env = {
+            "NEXORA_WAN_BASE_URL": "https://worker.example",
+            "NEXORA_WAN_WORKFLOW_JSON": json.dumps({
+                "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "old"}},
+                "56": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+            }),
+            "NEXORA_WAN_PROMPT_NODE_ID": "6",
+            "NEXORA_WAN_IMAGE_NODE_ID": "56",
+        }
+        png = bytes.fromhex("89504e470d0a1a0a") + b"test-image-bytes"
+        with patch.dict(os.environ, env, clear=True), patch(
+            "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
+        ):
+            result = asyncio.run(submit_wan_video("A real scene prompt", png, "png"))
+        self.assertEqual(result, "job-id-1234567890123456")
+        self.assertTrue(FakeClient.uploaded)
+        self.assertEqual(
+            FakeClient.queued_workflow["56"]["inputs"]["image"],
+            "nexora_scene_test.png",
+        )
+
     def test_wan_workflow_rejects_custom_prompt_node(self):
         env = {
             "NEXORA_WAN_WORKFLOW_JSON": '{"6":{"class_type":"CustomNode","inputs":{"text":"old"}}}',

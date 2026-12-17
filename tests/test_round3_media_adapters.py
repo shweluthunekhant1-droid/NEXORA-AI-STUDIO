@@ -78,7 +78,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
                     return FakeResponse({"name": "nexora_scene_test.png", "subfolder": "", "type": "input"})
                 if url.endswith("/prompt"):
                     self.__class__.queued_workflow = kwargs["json"]["prompt"]
-                    return FakeResponse({"prompt_id": "job-id-1234567890123456"})
+                    return FakeResponse({"prompt_id": "12345678-1234-1234-1234-123456789012"})
                 raise AssertionError("Unexpected ComfyUI route: " + url)
 
         env = {
@@ -95,7 +95,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
             "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
         ):
             result = asyncio.run(submit_wan_video("A real scene prompt", png, "png"))
-        self.assertEqual(result, "job-id-1234567890123456")
+        self.assertEqual(result, "12345678-1234-1234-1234-123456789012")
         self.assertTrue(FakeClient.uploaded)
         self.assertEqual(
             FakeClient.queued_workflow["56"]["inputs"]["image"],
@@ -146,7 +146,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
                 return None
             def json(self):
                 return {
-                    "job-id-1234567890123456": {
+                    "12345678-1234-1234-1234-123456789012": {
                         "status": {"status_str": "success", "completed": True},
                         "outputs": {},
                     }
@@ -166,7 +166,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
             "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
         ):
             with self.assertRaises(OpenSourceAdapterError):
-                asyncio.run(get_wan_video("job-id-1234567890123456"))
+                asyncio.run(get_wan_video("12345678-1234-1234-1234-123456789012"))
 
     def test_wan_rejects_backslash_in_output_filename(self):
         from app.providers.round3_media_adapters import get_wan_video
@@ -190,7 +190,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
             async def get(self, url, **kwargs):
                 if "/history/" in url:
                     return FakeResponse({
-                        "job-id-1234567890123456": {
+                        "12345678-1234-1234-1234-123456789012": {
                             "outputs": {
                                 "1": {"videos": [{
                                     "filename": r"..\secret.mp4",
@@ -208,7 +208,7 @@ class Round3MediaAdapterTests(unittest.TestCase):
             "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
         ):
             with self.assertRaises(OpenSourceAdapterError):
-                asyncio.run(get_wan_video("job-id-1234567890123456"))
+                asyncio.run(get_wan_video("12345678-1234-1234-1234-123456789012"))
 
     def test_ace_audio_path_rejects_windows_path_separators(self):
         from app.providers.round3_media_adapters import _ace_audio_path

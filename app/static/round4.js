@@ -53,7 +53,13 @@
       status(videoStatus, "Checking private Wan worker, GPU and workflow configuration...");
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video-worker/readiness");
-        if (result.status === "preflight_passed") {
+        if (result.status === "kaggle_pull_mode") {
+          if (result.worker_connected) {
+            status(videoStatus, "Kaggle GPU worker online · " + (result.worker_status || "idle") + " · heartbeat received. A real generation test is still required.");
+          } else {
+            status(videoStatus, "Kaggle pull-worker mode is enabled, but no live worker heartbeat is detected. Start notebook Section 10 with this project's ID and owner token.");
+          }
+        } else if (result.status === "preflight_passed") {
           status(videoStatus, "Worker reachable · GPU detected (" + result.gpu_count + ") · workflow nodes and selected model files found · queue " + result.queue_running + " running / " + result.queue_pending + " pending. A real generation test is still required; weights and video output are not yet verified.");
         } else {
           const missingNodes = (result.missing_nodes || []).join(", ");

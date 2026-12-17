@@ -1175,24 +1175,29 @@ def _load_wan_scene_image(project_id: str, scene: dict) -> tuple[bytes | None, s
 
 def _attach_wan_video_asset(project_id: str, path: Path, project: dict, job: dict, extension: str, data: bytes) -> dict:
     """Validate and attach one generated Wan clip to its project scene."""
-    if extension not in {"mp4", "webm"} or not data or len(data) > MAX_VIDEO_SIZE:
-        raise HTTPException(status_code=422, detail="Generated video failed the supported format or size check.")
-    if extension == "mp4":
-        EXPORTS.mkdir(parents=True, exist_ok=True)
-        check_path = EXPORTS / (".wan-check-" + uuid.uuid4().hex + ".mp4")
-        try:
-            check_path.write_bytes(data)
-            verification = verify_rendered_video(check_path, require_audio=False)
-            if float(verification.get("duration_seconds", 0) or 0) < 4.8:
-                raise RuntimeError("Wan clip is shorter than the 4.8-second scene acceptance threshold.")
-        except (OSError, RuntimeError) as exc:
-            raise HTTPException(status_code=422, detail="Wan output failed MP4 stream verification.") from None
-        finally:
-            try:
-                check_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+    if extension != "mp4" or not data or len(data) > MAX_VIDEO_SIZE:
+        raise HTTPException(status_code=422, detail="Generated Wan video must be a supported MP4 file under 100 MB.")
     safe_id = str(uuid.UUID(project_id))
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
+    EXPORTS.mkdir(parents=True, exist_ok=True)
+    check_path = EXPORTS / (".wan-check-" + uuid.uuid4().hex + ".mp4")
+    try:
+        check_path.write_bytes(data)
+        verification = verify_rendered_video(check_path, require_audio=False)
+        if verification.get("video_codec") != "h264":
+            raise RuntimeError("Wan clip must use H.264 video encoding.")
+        if float(verification.get("duration_seconds", 0) or 0) < 4.8:
+            raise RuntimeError("Wan clip is shorter than the 4.8-second scene acceptance threshold.")
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Wan output failed MP4/H.264/duration verification.") from None
+    finally:
+        try:
+            check_path.unlink(missing_ok=True)
+        except OSError:
+            pass
     if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
         raise HTTPException(status_code=413, detail="Generated video exceeds the private storage per-file limit.")
     filename = f"{uuid.uuid4().hex}.{extension}"
@@ -1205,10 +1210,6 @@ def _attach_wan_video_asset(project_id: str, path: Path, project: dict, job: dic
         raise HTTPException(status_code=503, detail="Generated video could not be saved to project storage.") from None
     (folder / filename).write_bytes(data)
     video_url = f"/projects/{safe_id}/video-assets/{filename}"
-    scene = next((item for item in project.get("scenes", [])
-                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
-    if scene is None:
-        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
     scene["video"] = video_url
     scene["video_source"] = "wan2.2"
     job["status"] = "completed"

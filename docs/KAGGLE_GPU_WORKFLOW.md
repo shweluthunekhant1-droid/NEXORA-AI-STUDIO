@@ -1,0 +1,52 @@
+# NEXORA — Kaggle GPU one-shot video workflow
+
+This workflow uses Kaggle's free Notebook GPU for **one interactive, user-initiated generation at a time**. It is not a persistent NEXORA worker and does not expose a public ComfyUI API.
+
+## Why Kaggle is the selected free GPU
+
+- Kaggle's current Notebook documentation lists a T4 x2 option: two separate NVIDIA T4 GPUs with 16 GB VRAM each, up to 12 hours per session, and 20 GB of saved output space.
+- Two 16 GB GPUs do **not** become one 32 GB GPU. This workflow uses ComfyUI's native low-VRAM/offloading path on one visible GPU.
+- ComfyUI's official Wan 2.2 guide says the TI2V-5B model should fit with native offloading on 8 GB VRAM. The workflow is based on the smaller 5B model, not either 14B model.
+- The free GPU quota and availability can change. Check the account's current quota and accelerator selector before starting. Stop the session when finished.
+
+Official references:
+- Kaggle Notebook docs: https://www.kaggle.com/docs/notebooks
+- ComfyUI Wan 2.2 guide: https://docs.comfy.org/tutorials/video/wan/wan2_2
+- Official ComfyUI Wan 2.2 model/workflow references: https://comfyanonymous.github.io/ComfyUI_examples/wan22/
+
+## Important operating boundary
+
+Kaggle Notebooks are interactive compute sessions, not a dependable always-on GPU server. This design deliberately does not create a Cloudflare tunnel, reverse proxy, public API, background worker, or permanent service.
+
+The user starts a generation in Kaggle, downloads the resulting MP4, then uploads it into the corresponding NEXORA scene using the existing scene video upload control. This keeps generation private and avoids leaving a remote endpoint running.
+
+## Notebook
+
+Open `notebooks/NEXORA_Kaggle_Wan22.ipynb` in Kaggle (or upload the notebook to Kaggle). Select **Settings → Accelerator → GPU T4 x2** if it is available in your account. Kaggle's documented hardware and quota options can change; do not assume every account has the same accelerator access.
+
+The notebook:
+1. Checks the actual GPU and free scratch storage before downloading anything.
+2. Installs ComfyUI inside the temporary Kaggle session.
+3. Downloads only the official Comfy-Org Wan 2.2 TI2V-5B diffusion model, text encoder and VAE.
+4. Downloads the official Comfy-Org Wan 2.2 5B UI workflow, converts it to API format using the running server's `/object_info` schema, validates node classes, and requires a user-provided scene still image.
+5. Generates a short clip locally, downloads the output from the local ComfyUI API, and saves it under `/kaggle/working` for download.
+
+The three model files total about 16.9 GB. The notebook downloads them directly into ComfyUI's model folders to avoid keeping a second full copy. The notebook stops before downloading if scratch space is insufficient. Do not upload API tokens, passwords, private project secrets, or a public service URL into the notebook.
+
+## Import into NEXORA
+
+1. Download the generated MP4 from Kaggle's notebook output.
+2. Open the matching project and scene in NEXORA Studio.
+3. Use that scene's video upload control.
+4. Confirm the clip appears in the scene and run the NEXORA render/verification flow.
+
+NEXORA's existing scene upload endpoint accepts valid video files up to 100 MB; persistent storage may impose a lower per-file limit. If the clip exceeds the displayed limit, reduce resolution/frame count or export a smaller file. Do not label an uploaded clip as a native NEXORA-generated Wan job: the provenance is correctly recorded as `uploaded`.
+
+## What is not yet verified
+
+- No Kaggle account has been accessed from this repository change.
+- No GPU has been allocated, and no model weights have been downloaded in a live Kaggle session.
+- No Wan video has been generated or imported yet.
+- Kaggle GPU availability, quotas, disk space, and regional account availability must be confirmed in the user's own Kaggle account.
+
+A successful notebook setup is not proof of a generated video. Only a valid MP4 produced by Wan 2.2 and uploaded into the correct NEXORA scene completes this test.

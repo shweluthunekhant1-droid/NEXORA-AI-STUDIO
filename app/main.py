@@ -29,6 +29,10 @@ from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
 )
+from app.providers.round3_media_adapters import (
+    submit_wan_video, get_wan_video, check_wan_worker,
+    generate_kokoro_voice, submit_ace_music, get_ace_music_status, get_ace_music_audio,
+)
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -1094,6 +1098,286 @@ def get_project_workflow(project_id: str):
     if not workflow:
         return {"status": "not_started", "project_id": project_id, "workflow": None}
     return {"status": "ready", "project_id": project_id, "workflow": workflow}
+
+
+
+
+class OpenSourceVideoRequest(BaseModel):
+    scene_number: int = Field(ge=1, le=100)
+    prompt: str = Field(min_length=3, max_length=3000)
+
+
+class OpenSourceVoiceRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    voice: str | None = Field(default=None, max_length=80)
+
+
+class OpenSourceMusicRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=2000)
+    duration_seconds: int = Field(default=30, ge=10, le=180)
+
+
+@app.post("/projects/{project_id}/ai/video")
+async def queue_open_source_video(project_id: str, request: OpenSourceVideoRequest):
+    """Queue a Wan 2.2 scene on the operator-configured ComfyUI worker."""
+    path = project_path(project_id)
+    project = read_project(path)
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == request.scene_number), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    try:
+        provider_prompt_id = await submit_wan_video(request.prompt)
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    request_id = uuid.uuid4().hex
+    job = {
+        "request_id": request_id,
+        "provider_prompt_id": provider_prompt_id,
+        "engine": "wan2.2",
+        "capability": "video",
+        "scene_number": request.scene_number,
+        "prompt": request.prompt,
+        "status": "queued",
+        "attempt_count": 1,
+        "created_at": int(time.time()),
+    }
+    jobs = project.setdefault("open_source_jobs", [])
+    jobs.append(job)
+    project["open_source_jobs"] = jobs[-30:]
+    save_project(path, project)
+    return {"status": "queued", "request_id": request_id, "engine": "wan2.2"}
+
+
+@app.get("/projects/{project_id}/ai/video/{request_id}")
+async def check_open_source_video(project_id: str, request_id: str):
+    """Poll Wan 2.2 and save a verified generated clip to its scene."""
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
+        raise HTTPException(status_code=400, detail="Invalid video job ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((item for item in project.get("open_source_jobs", [])
+                if item.get("request_id") == request_id and item.get("capability") == "video"), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Wan video job not found.")
+    if job.get("status") == "completed":
+        return {"status": "completed", "request_id": request_id, "video_url": job.get("video_url")}
+    try:
+        output = await get_wan_video(job.get("provider_prompt_id", ""))
+        if output is None:
+            return {"status": "queued", "request_id": request_id,
+                    "message": "ComfyUI is still processing the video."}
+        extension, data = output
+    except OpenSourceAdapterError as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc)[:300]
+        save_project(path, project)
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+
+    if extension not in {"mp4", "webm"} or not data or len(data) > MAX_VIDEO_SIZE:
+        job["status"] = "failed"
+        job["error"] = "Generated video failed the supported format or size check."
+        save_project(path, project)
+        raise HTTPException(status_code=422, detail=job["error"])
+    safe_id = str(uuid.UUID(project_id))
+    if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+        job["status"] = "failed"
+        job["error"] = "Generated video exceeds the private storage per-file limit."
+        save_project(path, project)
+        raise HTTPException(status_code=413, detail=job["error"])
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, VIDEO_TYPES[extension])
+    except storage.StorageError as exc:
+        job["status"] = "failed"
+        job["error"] = "Generated video could not be saved to project storage."
+        save_project(path, project)
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    (folder / filename).write_bytes(data)
+    video_url = f"/projects/{safe_id}/video-assets/{filename}"
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == int(job.get("scene_number", 0))), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Target scene no longer exists.")
+    scene["video"] = video_url
+    scene["video_source"] = "wan2.2"
+    job["status"] = "completed"
+    job["video_url"] = video_url
+    job["size_bytes"] = len(data)
+    job["completed_at"] = int(time.time())
+    save_project(path, project)
+    return {"status": "completed", "request_id": request_id,
+            "scene": job["scene_number"], "video_url": video_url, "size_bytes": len(data)}
+
+
+@app.post("/projects/{project_id}/ai/video/{request_id}/retry")
+async def retry_open_source_video(project_id: str, request_id: str):
+    """Retry a failed Wan job up to three total submissions."""
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
+        raise HTTPException(status_code=400, detail="Invalid video job ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((item for item in project.get("open_source_jobs", [])
+                if item.get("request_id") == request_id and item.get("capability") == "video"), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Wan video job not found.")
+    if job.get("status") != "failed":
+        raise HTTPException(status_code=409, detail="Only failed video jobs can be retried.")
+    attempts = int(job.get("attempt_count", 1) or 1)
+    if attempts >= 3:
+        raise HTTPException(status_code=409, detail="The maximum of three video attempts has been reached.")
+    try:
+        provider_prompt_id = await submit_wan_video(str(job.get("prompt") or ""))
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    job["provider_prompt_id"] = provider_prompt_id
+    job["attempt_count"] = attempts + 1
+    job["status"] = "queued"
+    job.pop("error", None)
+    job["retried_at"] = int(time.time())
+    save_project(path, project)
+    return {"status": "queued", "request_id": request_id,
+            "attempt_count": job["attempt_count"], "engine": "wan2.2"}
+
+
+@app.get("/projects/{project_id}/ai/video-worker/readiness")
+async def get_open_source_video_worker_readiness(project_id: str):
+    """Run a read-only ComfyUI/GPU/model-selection preflight."""
+    read_project(project_path(project_id))
+    try:
+        return await check_wan_worker()
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+@app.post("/projects/{project_id}/ai/voice")
+async def generate_open_source_voice(project_id: str, request: OpenSourceVoiceRequest):
+    """Generate and save a Kokoro voiceover through the operator-owned endpoint."""
+    path = project_path(project_id)
+    project = read_project(path)
+    try:
+        extension, data = await generate_kokoro_voice(request.text, request.voice)
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    detected = detect_audio_extension(data)
+    if not detected or detected != extension or len(data) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=422, detail="Kokoro returned an unsupported or oversized audio file.")
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, AUDIO_TYPES[extension])
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    (folder / filename).write_bytes(data)
+    audio_url = f"/projects/{safe_id}/audio-assets/{filename}"
+    project.setdefault("audio", {})["voiceover"] = audio_url
+    save_project(path, project)
+    return {"status": "generated", "engine": "kokoro", "audio_url": audio_url,
+            "size_bytes": len(data), "media_type": AUDIO_TYPES[extension]}
+
+
+@app.post("/projects/{project_id}/ai/music")
+async def queue_open_source_music(project_id: str, request: OpenSourceMusicRequest):
+    """Queue an ACE-Step original music task."""
+    path = project_path(project_id)
+    project = read_project(path)
+    try:
+        task_id = await submit_ace_music(request.prompt, request.duration_seconds)
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    request_id = uuid.uuid4().hex
+    job = {
+        "request_id": request_id,
+        "provider_task_id": task_id,
+        "engine": "ace-step",
+        "capability": "music",
+        "prompt": request.prompt,
+        "duration_seconds": request.duration_seconds,
+        "status": "queued",
+        "created_at": int(time.time()),
+    }
+    jobs = project.setdefault("open_source_jobs", [])
+    jobs.append(job)
+    project["open_source_jobs"] = jobs[-30:]
+    save_project(path, project)
+    return {"status": "queued", "request_id": request_id, "engine": "ace-step"}
+
+
+@app.get("/projects/{project_id}/ai/music/{request_id}")
+async def check_open_source_music(project_id: str, request_id: str):
+    """Poll ACE-Step and save the completed track as project music."""
+    if not re.fullmatch(r"[a-f0-9]{32}", request_id):
+        raise HTTPException(status_code=400, detail="Invalid music job ID.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((item for item in project.get("open_source_jobs", [])
+                if item.get("request_id") == request_id and item.get("capability") == "music"), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="ACE-Step music job not found.")
+    if job.get("status") == "completed":
+        return {"status": "completed", "request_id": request_id, "audio_url": job.get("audio_url")}
+    try:
+        result = await get_ace_music_status(job.get("provider_task_id", ""))
+        if result.get("status") == "failed":
+            job["status"] = "failed"
+            job["error"] = "ACE-Step music generation failed."
+            save_project(path, project)
+            raise HTTPException(status_code=502, detail=job["error"])
+        if result.get("status") != "completed":
+            return {"status": "processing", "request_id": request_id}
+        output = await get_ace_music_audio(job.get("provider_task_id", ""))
+        if output is None:
+            return {"status": "processing", "request_id": request_id}
+        extension, data = output
+    except OpenSourceAdapterError as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc)[:300]
+        save_project(path, project)
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+
+    detected = detect_audio_extension(data)
+    if not detected or detected != extension or len(data) > MAX_AUDIO_SIZE:
+        job["status"] = "failed"
+        job["error"] = "Generated music failed the supported format or size check."
+        save_project(path, project)
+        raise HTTPException(status_code=422, detail=job["error"])
+    safe_id = str(uuid.UUID(project_id))
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(data))
+    try:
+        storage.upload_object(safe_id, filename, data, AUDIO_TYPES[extension])
+    except storage.StorageError as exc:
+        job["status"] = "failed"
+        job["error"] = "Generated music could not be saved to project storage."
+        save_project(path, project)
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    (folder / filename).write_bytes(data)
+    audio_url = f"/projects/{safe_id}/audio-assets/{filename}"
+    project.setdefault("audio", {})["music"] = audio_url
+    job["status"] = "completed"
+    job["audio_url"] = audio_url
+    job["size_bytes"] = len(data)
+    job["completed_at"] = int(time.time())
+    save_project(path, project)
+    return {"status": "completed", "request_id": request_id, "audio_url": audio_url,
+            "size_bytes": len(data), "media_type": AUDIO_TYPES[extension]}
+
+
+@app.get("/projects/{project_id}/ai/film/jobs")
+def list_open_source_film_jobs(project_id: str):
+    project = read_project(project_path(project_id))
+    return {"jobs": [
+        item for item in project.get("open_source_jobs", [])
+        if item.get("capability") in {"video", "music"}
+    ]}
 
 
 @app.get("/projects/{project_id}/render/readiness")

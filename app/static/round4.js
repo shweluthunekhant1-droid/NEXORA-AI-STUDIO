@@ -53,7 +53,9 @@
       status(videoStatus, "Checking private Wan worker, GPU and workflow configuration...");
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video-worker/readiness");
-        if (result.status === "preflight_passed") {
+        if (result.status === "kaggle_pull_mode") {
+          status(videoStatus, "Kaggle pull-worker mode is enabled. Start the NEXORA Kaggle Worker cell (Section 10) with this project's ID and owner token. This check does not claim a GPU is connected.");
+        } else if (result.status === "preflight_passed") {
           status(videoStatus, "Worker reachable · GPU detected (" + result.gpu_count + ") · workflow nodes and selected model files found · queue " + result.queue_running + " running / " + result.queue_pending + " pending. A real generation test is still required; weights and video output are not yet verified.");
         } else {
           const missingNodes = (result.missing_nodes || []).join(", ");

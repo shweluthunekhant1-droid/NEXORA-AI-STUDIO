@@ -27,11 +27,72 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertIn(("/projects/{project_id}/ai/video/{request_id}", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video/{request_id}/retry", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/video-worker/readiness", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video-worker/next", ("GET",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video-worker/{request_id}/complete", ("POST",)), routes)
+        self.assertIn(("/projects/{project_id}/ai/video-worker/{request_id}/fail", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/voice", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music", ("POST",)), routes)
         self.assertIn(("/projects/{project_id}/ai/music/{request_id}", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/render/readiness", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/finalize", ("POST",)), routes)
+
+    def test_kaggle_pull_mode_queues_without_direct_comfyui_submission(self):
+        import asyncio
+        import os
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.main import OpenSourceVideoRequest, queue_open_source_video
+
+        project_id = str(uuid.uuid4())
+        project = {"scenes": [{"scene": 1, "image": "/projects/" + project_id + "/assets/" + ("a" * 32) + ".png"}]}
+        with patch.dict(os.environ, {"NEXORA_WAN_EXECUTION_MODE": "kaggle_pull"}, clear=True), \
+             patch("app.main.auth_required", return_value=True), \
+             patch("app.main.project_path", return_value=Path("/tmp/nexora-test-project.json")), \
+             patch("app.main.read_project", return_value=project), \
+             patch("app.main._load_wan_scene_image", return_value=(bytes.fromhex("89504e470d0a1a0a") + b"image", "png")), \
+             patch("app.main.save_project"), \
+             patch("app.main.submit_wan_video") as submit:
+            result = asyncio.run(queue_open_source_video(
+                project_id, OpenSourceVideoRequest(scene_number=1, prompt="A cinematic test scene")
+            ))
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(project["open_source_jobs"][-1]["worker_mode"], "kaggle_pull")
+        self.assertIsNone(project["open_source_jobs"][-1]["provider_prompt_id"])
+        submit.assert_not_called()
+
+    def test_kaggle_worker_claim_returns_selected_scene_image(self):
+        import base64
+        import os
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.main import claim_kaggle_wan_job
+
+        project_id = str(uuid.uuid4())
+        image_data = bytes.fromhex("89504e470d0a1a0a") + b"selected-scene"
+        project = {
+            "scenes": [{"scene": 2, "image": "/projects/" + project_id + "/assets/" + ("b" * 32) + ".png"}],
+            "open_source_jobs": [{
+                "request_id": "a" * 32,
+                "worker_mode": "kaggle_pull",
+                "capability": "video",
+                "scene_number": 2,
+                "prompt": "A test scene",
+                "status": "queued",
+                "attempt_count": 1,
+            }],
+        }
+        with patch.dict(os.environ, {"NEXORA_WAN_EXECUTION_MODE": "kaggle_pull"}, clear=True), \
+             patch("app.main.auth_required", return_value=True), \
+             patch("app.main.project_path", return_value=Path("/tmp/nexora-test-project.json")), \
+             patch("app.main.read_project", return_value=project), \
+             patch("app.main._load_wan_scene_image", return_value=(image_data, "png")), \
+             patch("app.main.save_project"):
+            result = claim_kaggle_wan_job(project_id)
+        self.assertEqual(result["status"], "job")
+        self.assertEqual(base64.b64decode(result["scene_image_base64"]), image_data)
+        self.assertEqual(project["open_source_jobs"][0]["status"], "processing")
 
     def test_wan_scene_image_loader_is_part_of_the_video_route(self):
         import inspect

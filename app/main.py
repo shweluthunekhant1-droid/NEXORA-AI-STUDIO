@@ -1230,7 +1230,7 @@ class OpenSourceMusicRequest(BaseModel):
 
 @app.post("/projects/{project_id}/ai/video")
 async def queue_open_source_video(project_id: str, request: OpenSourceVideoRequest):
-    """Queue a Wan 2.2 scene on the operator-configured ComfyUI worker."""
+    """Queue a Wan 2.2 scene for the configured ComfyUI or Kaggle pull worker."""
     _require_open_source_provider_auth()
     path = project_path(project_id)
     project = read_project(path)
@@ -1371,7 +1371,7 @@ async def retry_open_source_video(project_id: str, request_id: str):
 
 @app.get("/projects/{project_id}/ai/video-worker/readiness")
 async def get_open_source_video_worker_readiness(project_id: str):
-    """Run a read-only ComfyUI/GPU/model-selection preflight."""
+    """Report Kaggle pull mode or run a read-only ComfyUI/GPU/model preflight."""
     _require_open_source_provider_auth()
     read_project(project_path(project_id))
     execution_mode = os.getenv("NEXORA_WAN_EXECUTION_MODE", "kaggle_pull").strip().lower()

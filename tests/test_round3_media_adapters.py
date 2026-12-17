@@ -138,6 +138,36 @@ class Round3MediaAdapterTests(unittest.TestCase):
                 asyncio.run(submit_wan_video("x"))
 
 
+    def test_wan_success_without_video_output_fails_instead_of_polling_forever(self):
+        from app.providers.round3_media_adapters import get_wan_video
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {
+                    "job-id-1234567890123456": {
+                        "status": {"status_str": "success", "completed": True},
+                        "outputs": {},
+                    }
+                }
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def get(self, url, **kwargs):
+                return FakeResponse()
+
+        with patch.dict(os.environ, {"NEXORA_WAN_BASE_URL": "https://worker.example"}, clear=True), patch(
+            "app.providers.round3_media_adapters.httpx.AsyncClient", FakeClient
+        ):
+            with self.assertRaises(OpenSourceAdapterError):
+                asyncio.run(get_wan_video("job-id-1234567890123456"))
+
     def test_wan_rejects_backslash_in_output_filename(self):
         from app.providers.round3_media_adapters import get_wan_video
 

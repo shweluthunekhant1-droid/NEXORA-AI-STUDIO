@@ -31,7 +31,7 @@ The notebook:
 4. Downloads the official Comfy-Org Wan 2.2 5B UI workflow, converts it to API format using the running server's `/object_info` schema, validates node classes, and requires a user-provided scene still image.
 5. Generates a short clip locally, downloads the output from the local ComfyUI API, and saves it under `/kaggle/working` for download.
 
-The three model files total about 16.9 GB. The notebook downloads them directly into ComfyUI's model folders to avoid keeping a second full copy. The notebook stops before downloading if scratch space is insufficient. Do not upload API tokens, passwords, private project secrets, or a public service URL into the notebook.
+The three model files total about 16.9 GB. The notebook downloads them directly into ComfyUI's model folders to avoid keeping a second full copy. The notebook stops before downloading if scratch space is insufficient. The current stability revision starts ComfyUI on CUDA device 0 only and uses `--disable-pinned-memory` alongside `--lowvram` to reduce host-memory pressure during Wan weight offload. Section 6 checks the server process, ComfyUI job status, queue and server log; it stops early on execution errors or a dead process instead of silently polling an errored job for 30 minutes. Do not upload API tokens, passwords, private project secrets, or a public service URL into the notebook.
 
 ## Import into NEXORA
 
@@ -45,7 +45,7 @@ NEXORA's existing scene upload endpoint accepts valid video files up to 100 MB; 
 
 - No Kaggle account has been accessed from this repository change.
 - No GPU has been allocated, and no model weights have been downloaded in a live Kaggle session.
-- No Wan video has been generated or imported yet.
+- No Wan video has been generated or imported yet. The stability changes are a diagnostic mitigation, not proof that the user's Kaggle session will complete successfully.
 - The optional Kaggle-to-NEXORA upload code has been added to the notebook, but has not been tested against a live authenticated NEXORA deployment.
 - Kaggle GPU availability, quotas, disk space, and regional account availability must be confirmed in the user's own Kaggle account.
 

@@ -38,7 +38,9 @@ class Round4PipelineTests(unittest.TestCase):
         from app.main import queue_open_source_video, _load_wan_scene_image
         self.assertIn("image_data, image_extension = _load_wan_scene_image", inspect.getsource(queue_open_source_video))
         self.assertIn("storage.download_object", inspect.getsource(_load_wan_scene_image))
-        self.assertIn("NEXORA_WAN_IMAGE_NODE_ID", __import__("app.providers.round3_media_adapters", fromlist=["_workflow"]).__dict__["_workflow"].__code__.co_consts.__str__() if False else "NEXORA_WAN_IMAGE_NODE_ID")
+        import inspect
+        from app.providers.round3_media_adapters import _workflow
+        self.assertIn("NEXORA_WAN_IMAGE_NODE_ID", inspect.getsource(_workflow))
 
     def test_round4_ui_restores_wan_jobs_and_uses_actual_retry_count(self):
         from pathlib import Path

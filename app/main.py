@@ -1119,6 +1119,48 @@ class OpenSourceVideoRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=3000)
 
 
+def _load_wan_scene_image(project_id: str, scene: dict) -> tuple[bytes | None, str | None]:
+    """Load only the selected scene's own project-scoped image for Wan image-to-video."""
+    image_reference = scene.get("image")
+    if not image_reference:
+        return None, None
+    safe_id = str(uuid.UUID(project_id))
+    match = re.fullmatch(
+        rf"/projects/{re.escape(safe_id)}/assets/([a-f0-9]{{32}}[.](?:jpg|png|webp))",
+        str(image_reference),
+    )
+    if not match:
+        raise HTTPException(status_code=409, detail="The selected scene image is not a valid NEXORA project asset.")
+    filename = match.group(1)
+    extension = filename.rsplit(".", 1)[-1]
+    image_path = ASSETS / safe_id / filename
+    try:
+        if image_path.is_file():
+            with image_path.open("rb") as handle:
+                data = handle.read(MAX_IMAGE_SIZE + 1)
+        elif persistence.supabase_enabled():
+            data = storage.download_object(safe_id, filename)
+        else:
+            raise HTTPException(status_code=404, detail="The selected scene image is missing from project storage.")
+    except storage.StorageError:
+        raise HTTPException(status_code=503, detail="Could not retrieve the selected scene image from private storage.") from None
+    if not data or len(data) > MAX_IMAGE_SIZE:
+        raise HTTPException(status_code=422, detail="The selected scene image is empty or exceeds 8 MB.")
+    valid_image = (
+        (extension == "jpg" and data.startswith(bytes.fromhex("ffd8ff")))
+        or (extension == "png" and data.startswith(bytes.fromhex("89504e470d0a1a0a")))
+        or (
+            extension == "webp"
+            and len(data) >= 12
+            and data[:4] == b"RIFF"
+            and data[8:12] == b"WEBP"
+        )
+    )
+    if not valid_image:
+        raise HTTPException(status_code=422, detail="The selected scene image does not match its file signature.")
+    return data, extension
+
+
 class OpenSourceVoiceRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     voice: str | None = Field(default=None, max_length=80)
@@ -1139,8 +1181,13 @@ async def queue_open_source_video(project_id: str, request: OpenSourceVideoReque
                   if int(item.get("scene", 0)) == request.scene_number), None)
     if scene is None:
         raise HTTPException(status_code=404, detail="Scene not found.")
+    image_data, image_extension = _load_wan_scene_image(project_id, scene)
     try:
-        provider_prompt_id = await submit_wan_video(request.prompt)
+        provider_prompt_id = await submit_wan_video(
+            request.prompt,
+            image_data=image_data,
+            image_extension=image_extension,
+        )
     except OpenSourceAdapterError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     request_id = uuid.uuid4().hex

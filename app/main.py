@@ -1171,6 +1171,7 @@ def _attach_wan_video_asset(project_id: str, path: Path, project: dict, job: dic
     if extension not in {"mp4", "webm"} or not data or len(data) > MAX_VIDEO_SIZE:
         raise HTTPException(status_code=422, detail="Generated video failed the supported format or size check.")
     if extension == "mp4":
+        EXPORTS.mkdir(parents=True, exist_ok=True)
         check_path = EXPORTS / (".wan-check-" + uuid.uuid4().hex + ".mp4")
         try:
             check_path.write_bytes(data)

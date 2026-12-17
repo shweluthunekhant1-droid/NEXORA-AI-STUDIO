@@ -34,3 +34,6 @@ This round adds adapters and unit tests. It does not configure any endpoint, dow
 ## Temporary Kaggle pull-worker mode
 
 For zero-budget Kaggle GPU sessions, use `NEXORA_WAN_EXECUTION_MODE=kaggle_pull` (the application default in this branch) instead of configuring a public ComfyUI endpoint. The Studio queues a scene job; the Kaggle notebook polls the authenticated `/ai/video-worker/next` endpoint over outbound HTTPS, receives the selected scene image and prompt, runs the local ComfyUI workflow, and posts the MP4 to the authenticated completion endpoint. No tunnel or inbound Kaggle port is exposed. Configure Kaggle Secrets `NEXORA_BASE_URL`, `NEXORA_PROJECT_ID`, and `NEXORA_API_TOKEN`, then run notebook Section 10 after Sections 0–5. The Kaggle session must remain active while jobs are processed; it is not a persistent worker.
+
+
+Worker readiness uses a per-project heartbeat written by the authenticated Kaggle claim endpoint. The Studio reports the worker online only while a heartbeat is newer than 60 seconds; this is a liveness signal, not proof of a successful render. Generated MP4s are retrieved from local project assets first and fall back to private Supabase Storage when the service filesystem does not contain the object.

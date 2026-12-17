@@ -1175,7 +1175,9 @@ def _attach_wan_video_asset(project_id: str, path: Path, project: dict, job: dic
         check_path = EXPORTS / (".wan-check-" + uuid.uuid4().hex + ".mp4")
         try:
             check_path.write_bytes(data)
-            verify_rendered_video(check_path, require_audio=False)
+            verification = verify_rendered_video(check_path, require_audio=False)
+            if float(verification.get("duration_seconds", 0) or 0) < 4.8:
+                raise RuntimeError("Wan clip is shorter than the 4.8-second scene acceptance threshold.")
         except (OSError, RuntimeError) as exc:
             raise HTTPException(status_code=422, detail="Wan output failed MP4 stream verification.") from None
         finally:

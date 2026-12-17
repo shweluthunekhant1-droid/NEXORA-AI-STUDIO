@@ -41,9 +41,10 @@
     const videoButton = el("button", {type:"button"}, "Generate AI Video");
     const videoPoll = el("button", {type:"button", className:"secondary"}, "Check Video Job");
     const videoRetry = el("button", {type:"button", className:"secondary"}, "Retry Failed Video");
+    const resumeVideoButton = el("button", {type:"button", className:"secondary"}, "Resume Recent Video Job");
     videoPoll.disabled = true;
     videoRetry.disabled = true;
-    panel.append(workerCheck, videoButton, videoPoll, videoRetry);
+    panel.append(workerCheck, videoButton, videoPoll, videoRetry, resumeVideoButton);
     const videoStatus = el("div", {className:"muted", role:"status"}, "No video job started.");
     panel.appendChild(videoStatus);
     workerCheck.addEventListener("click", async () => {
@@ -137,6 +138,7 @@
         status(videoStatus, "Could not restore previous video jobs: " + error.message);
       }
     };
+    resumeVideoButton.addEventListener("click", restoreRecentVideoJob);
     panel.appendChild(el("hr"));
     const voiceText = el("textarea", {id:"round4VoiceText", maxlength:"4000", placeholder:"Paste the narration text for the voiceover..."});
     field(panel, "Voiceover text", voiceText);

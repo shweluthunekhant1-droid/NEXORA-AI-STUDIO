@@ -38,7 +38,6 @@ class Round4PipelineTests(unittest.TestCase):
         from app.main import queue_open_source_video, _load_wan_scene_image
         self.assertIn("image_data, image_extension = _load_wan_scene_image", inspect.getsource(queue_open_source_video))
         self.assertIn("storage.download_object", inspect.getsource(_load_wan_scene_image))
-        import inspect
         from app.providers.round3_media_adapters import _workflow
         self.assertIn("NEXORA_WAN_IMAGE_NODE_ID", inspect.getsource(_workflow))
 
@@ -47,6 +46,7 @@ class Round4PipelineTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / "app" / "static" / "round4.js"
         source = script.read_text(encoding="utf-8")
         self.assertIn("restoreRecentVideoJob", source)
+        self.assertIn("Resume Recent Video Job", source)
         self.assertIn("/ai/film/jobs", source)
         self.assertIn("result.attempt_count", source)
         self.assertIn("workflow_config_errors", source)

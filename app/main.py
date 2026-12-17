@@ -879,11 +879,18 @@ def get_project_video(project_id: str, filename: str):
     read_project(path)
     if not re.fullmatch(r"[a-f0-9]{32}\.(mp4|mov|webm|mkv)", filename):
         raise HTTPException(status_code=400, detail="Invalid video filename")
-    asset = ASSETS / str(uuid.UUID(project_id)) / filename
-    if not asset.is_file():
-        raise HTTPException(status_code=404, detail="Video file not found")
+    safe_id = str(uuid.UUID(project_id))
+    asset = ASSETS / safe_id / filename
     extension = filename.rsplit(".", 1)[1]
-    return FileResponse(asset, media_type=VIDEO_TYPES[extension])
+    if asset.is_file():
+        return FileResponse(asset, media_type=VIDEO_TYPES[extension])
+    if persistence.supabase_enabled():
+        try:
+            data = storage.download_object(safe_id, filename)
+        except storage.StorageError as exc:
+            raise HTTPException(status_code=404, detail="Video file is not available in local or private project storage.") from None
+        return Response(content=data, media_type=VIDEO_TYPES[extension])
+    raise HTTPException(status_code=404, detail="Video file not found")
 
 
 @app.post("/projects/{project_id}/audio/{track_type}")

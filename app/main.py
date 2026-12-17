@@ -888,7 +888,9 @@ def get_project_video(project_id: str, filename: str):
         try:
             data = storage.download_object(safe_id, filename)
         except storage.StorageError as exc:
-            raise HTTPException(status_code=404, detail="Video file is not available in local or private project storage.") from None
+            if "not found" in str(exc).lower():
+                raise HTTPException(status_code=404, detail="Video file was not found in private project storage.") from None
+            raise HTTPException(status_code=503, detail="Private project video storage is temporarily unavailable.") from None
         return Response(content=data, media_type=VIDEO_TYPES[extension])
     raise HTTPException(status_code=404, detail="Video file not found")
 

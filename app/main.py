@@ -1308,8 +1308,13 @@ async def check_open_source_video(project_id: str, request_id: str):
         save_project(path, project)
         raise HTTPException(status_code=502, detail=str(exc)) from None
 
-    result = _attach_wan_video_asset(project_id, path, project, job, extension, data)
-    return result
+    try:
+        return _attach_wan_video_asset(project_id, path, project, job, extension, data)
+    except HTTPException as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc.detail)[:300]
+        save_project(path, project)
+        raise
 
 
 @app.post("/projects/{project_id}/ai/video/{request_id}/retry")

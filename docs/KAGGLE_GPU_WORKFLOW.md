@@ -50,3 +50,9 @@ NEXORA's existing scene upload endpoint accepts valid video files up to 100 MB; 
 - Kaggle GPU availability, quotas, disk space, and regional account availability must be confirmed in the user's own Kaggle account.
 
 A successful notebook setup is not proof of a generated video. Only a valid MP4 produced by Wan 2.2 and uploaded into the correct NEXORA scene completes this test.
+
+## Free validation when GitHub Actions is unavailable
+
+The Kaggle notebook's Section 0 is a CPU-only validation path. It downloads the selected private-repository branch using the read-only Kaggle Secret, then checks Python compilation, notebook JSON and Python code-cell syntax, the Studio UI/JavaScript contract, and the unit test suite. It does not allocate a GPU, submit a Wan job, modify GitHub, or merge the pull request. It does not replace CI checks that require a PostgreSQL service or Docker. Do not add billing details or repeatedly rerun GitHub Actions when the account's included usage is exhausted.
+
+Before GPU work, run Section 0 and confirm its final line says VALIDATION COMPLETE. Only then continue to GPU preflight and the Wan workflow. Section 3 decodes and normalizes the selected scene image into a PNG that ComfyUI can read. Section 6 has a 30-minute wall-clock deadline and prints the ComfyUI log, job history, and queue state when the run fails or times out.

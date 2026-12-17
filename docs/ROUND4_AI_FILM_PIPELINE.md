@@ -76,3 +76,10 @@ This is a real MP4 assembly and file-integrity gate, not proof that external AI 
 The Studio's Wan job uses the selected scene's own image asset when the configured ComfyUI workflow contains a `LoadImage` node. Configure `NEXORA_WAN_IMAGE_NODE_ID` to that node's ID. NEXORA validates the project-scoped asset reference, loads it from the private storage backend, uploads the bytes to ComfyUI's `/upload/image` endpoint, and sets the workflow's image input to the newly uploaded filename before queuing inference. This prevents a shared placeholder image from silently being used across unrelated scenes. A text-to-video workflow without a `LoadImage` node can still run without a scene image.
 
 Worker preflight reports `worker_connected_workflow_incomplete` when an image-to-video workflow has no valid configured image node. Preflight remains a configuration check only; a successful real job and saved clip are still required to prove video generation.
+
+
+## Kaggle pull-worker execution mode
+
+Set `NEXORA_WAN_EXECUTION_MODE=kaggle_pull` when the Studio should enqueue video jobs for a temporary Kaggle GPU worker. The Studio API exposes authenticated claim, completion, and failure endpoints under `/projects/{project_id}/ai/video-worker/`. The Kaggle notebook initiates outbound HTTPS requests only; ComfyUI remains bound to localhost and is never publicly exposed. Jobs carry the selected scene's validated image asset and prompt, and the worker returns an MP4 that is checked with ffprobe before it is attached to the scene. A worker claim expires after one hour if a Kaggle session disappears. This is suitable for user-started generation, not unattended production hosting.
+
+Kaggle setup: configure the three notebook secrets `NEXORA_BASE_URL`, `NEXORA_PROJECT_ID`, and `NEXORA_API_TOKEN`; run notebook Sections 0–5; then run Section 10 and keep it active while generating from the Studio. Do not run the independent 50-second Section 6 pipeline when using the Studio pull-worker path. The app must be deployed with `NEXORA_WAN_EXECUTION_MODE=kaggle_pull` and server authentication enabled. Persistent project storage is still required before production release.

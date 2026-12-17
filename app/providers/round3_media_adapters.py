@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
@@ -25,7 +26,7 @@ def _worker_auth(prefix: str):
     return httpx.BasicAuth(username, password) if username else None
 
 
-def _workflow(env_name: str, node_env: str, prompt: str) -> dict:
+def _workflow(env_name: str, node_env: str, prompt: str, *, image_name: str | None = None, require_scene_image: bool = False) -> dict:
     raw = os.getenv(env_name, "").strip()
     node_id = os.getenv(node_env, "").strip()
     if not raw or not node_id:
@@ -43,22 +44,81 @@ def _workflow(env_name: str, node_env: str, prompt: str) -> dict:
     if not isinstance(inputs, dict) or "text" not in inputs:
         raise OpenSourceAdapterError("Workflow prompt node has no text input.")
     node["inputs"]["text"] = prompt
+    image_node_id = os.getenv("NEXORA_WAN_IMAGE_NODE_ID", "").strip()
+    image_nodes = [key for key, value in graph.items() if isinstance(value, dict) and value.get("class_type") == "LoadImage"]
+    if image_name is not None:
+        image_node = graph.get(image_node_id)
+        if not image_node_id or image_node_id not in image_nodes or not isinstance(image_node, dict) or not isinstance(image_node.get("inputs"), dict) or "image" not in image_node["inputs"]:
+            raise OpenSourceAdapterError("Set NEXORA_WAN_IMAGE_NODE_ID to the workflow's LoadImage node before using scene images.")
+        image_node["inputs"]["image"] = image_name
+    elif require_scene_image and image_nodes:
+        if not image_node_id or image_node_id not in image_nodes:
+            raise OpenSourceAdapterError("The Wan image-to-video workflow needs NEXORA_WAN_IMAGE_NODE_ID mapped to a LoadImage node.")
+        raise OpenSourceAdapterError("This Wan workflow requires a scene reference image. Add an image to the selected Studio scene first.")
     return graph
 
 
-async def submit_wan_video(prompt: str) -> str:
-    """Queue a Wan workflow on an operator-managed ComfyUI instance."""
+def _validate_wan_scene_image(data: bytes, extension: str) -> str:
+    if not isinstance(data, bytes) or not data or len(data) > 8 * 1024 * 1024:
+        raise OpenSourceAdapterError("Scene reference image is empty or exceeds the 8 MB limit.")
+    signatures = {
+        "jpg": (bytes.fromhex("ffd8ff"), "image/jpeg"),
+        "png": (bytes.fromhex("89504e470d0a1a0a"), "image/png"),
+        "webp": (None, "image/webp"),
+    }
+    if extension not in signatures:
+        raise OpenSourceAdapterError("Scene reference image must be JPG, PNG, or WebP.")
+    signature, content_type = signatures[extension]
+    if signature is not None and not data.startswith(signature):
+        raise OpenSourceAdapterError("Scene reference image extension does not match its file signature.")
+    if extension == "webp" and not (len(data) >= 12 and data[:4] == "RIFF".encode() and data[8:12] == "WEBP".encode()):
+        raise OpenSourceAdapterError("Scene reference image extension does not match its file signature.")
+    return content_type
+
+
+async def submit_wan_video(prompt: str, image_data: bytes | None = None, image_extension: str | None = None) -> str:
+    """Queue Wan using the selected Studio scene image when the workflow is image-to-video."""
     if not 3 <= len(prompt.strip()) <= 3000:
         raise OpenSourceAdapterError("Video prompt must contain 3 to 3000 characters.")
     base = _base_url("NEXORA_WAN_BASE_URL")
-    graph = _workflow("NEXORA_WAN_WORKFLOW_JSON", "NEXORA_WAN_PROMPT_NODE_ID", prompt.strip())
+    graph = _workflow(
+        "NEXORA_WAN_WORKFLOW_JSON",
+        "NEXORA_WAN_PROMPT_NODE_ID",
+        prompt.strip(),
+        require_scene_image=image_data is None,
+    )
+    image_filename = None
+    content_type = None
+    image_node_id = os.getenv("NEXORA_WAN_IMAGE_NODE_ID", "").strip()
+    if image_data is not None:
+        if not image_extension:
+            raise OpenSourceAdapterError("Scene reference image extension is required.")
+        content_type = _validate_wan_scene_image(image_data, image_extension)
+        image_node = graph.get(image_node_id)
+        if not image_node_id or not isinstance(image_node, dict) or image_node.get("class_type") != "LoadImage" or not isinstance(image_node.get("inputs"), dict) or "image" not in image_node["inputs"]:
+            raise OpenSourceAdapterError("Set NEXORA_WAN_IMAGE_NODE_ID to the workflow's LoadImage node before using scene images.")
+        image_filename = "nexora_scene_" + secrets.token_hex(12) + "." + image_extension
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False, auth=_worker_auth("NEXORA_WAN")) as client:
+            if image_data is not None and image_filename and content_type:
+                upload_response = await client.post(
+                    f"{base}/upload/image",
+                    data={"type": "input", "overwrite": "false"},
+                    files={"image": (image_filename, image_data, content_type)},
+                )
+                upload_response.raise_for_status()
+                uploaded = upload_response.json()
+                uploaded_name = str(uploaded.get("name") or "")
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}[.](?:jpg|png|webp)", uploaded_name) or str(uploaded.get("subfolder") or ""):
+                    raise OpenSourceAdapterError("ComfyUI returned an invalid scene-image upload reference.")
+                graph[image_node_id]["inputs"]["image"] = uploaded_name
             response = await client.post(f"{base}/prompt", json={"prompt": graph})
             response.raise_for_status()
             payload = response.json()
+    except OpenSourceAdapterError:
+        raise
     except (httpx.HTTPError, ValueError) as exc:
-        raise OpenSourceAdapterError("Wan video job could not be submitted to ComfyUI.") from exc
+        raise OpenSourceAdapterError("Wan video job or scene-image upload failed on ComfyUI.") from exc
     prompt_id = str(payload.get("prompt_id") or "")
     if not re.fullmatch(r"[A-Fa-f0-9-]{16,80}", prompt_id) or payload.get("node_errors"):
         raise OpenSourceAdapterError("ComfyUI did not accept the Wan video workflow.")
@@ -77,7 +137,9 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
             record = response.json().get(prompt_id)
             if not isinstance(record, dict):
                 return None
-            if (record.get("status") or {}).get("status_str") == "error":
+            job_status = record.get("status") or {}
+            state = str(job_status.get("status_str") or "").lower()
+            if state in {"error", "failed"}:
                 raise OpenSourceAdapterError("Wan video workflow failed. Check the model and workflow.")
             media = None
             for output in (record.get("outputs") or {}).values():
@@ -88,6 +150,8 @@ async def get_wan_video(prompt_id: str) -> tuple[str, bytes] | None:
                     media = candidates[0]
                     break
             if not media:
+                if state in {"success", "completed"} or job_status.get("completed") is True:
+                    raise OpenSourceAdapterError("Wan job completed without a video output.")
                 return None
             filename = str(media.get("filename") or "")
             subfolder = str(media.get("subfolder") or "")
@@ -338,6 +402,17 @@ async def check_wan_worker() -> dict:
         for node in workflow.values()
         if isinstance(node, dict) and str(node.get("class_type", "")) not in object_info
     })
+    workflow_config_errors = []
+    image_node_ids = [key for key, node in workflow.items() if isinstance(node, dict) and node.get("class_type") == "LoadImage"]
+    configured_image_node = os.getenv("NEXORA_WAN_IMAGE_NODE_ID", "").strip()
+    configured_node = workflow.get(configured_image_node)
+    if image_node_ids and (
+        configured_image_node not in image_node_ids
+        or not isinstance(configured_node, dict)
+        or not isinstance(configured_node.get("inputs"), dict)
+        or "image" not in configured_node["inputs"]
+    ):
+        workflow_config_errors.append("Set NEXORA_WAN_IMAGE_NODE_ID to a LoadImage node with an image input.")
     missing_models = []
     unverified_models = []
     model_checks = 0
@@ -377,7 +452,7 @@ async def check_wan_worker() -> dict:
         unverified_models.append({"reason": "workflow_has_no_recognized_model_loader"})
     missing_models.sort(key=lambda item: (item["node_id"], item["input"]))
     gpu_detected = bool(gpu_devices)
-    workflow_nodes_verified = not missing_nodes
+    workflow_nodes_verified = not missing_nodes and not workflow_config_errors
     model_selections_verified = not missing_models and not unverified_models
     ready = gpu_detected and workflow_nodes_verified and model_selections_verified
     if ready:
@@ -386,6 +461,8 @@ async def check_wan_worker() -> dict:
         status = "worker_connected_no_gpu"
     elif missing_nodes:
         status = "worker_connected_missing_nodes"
+    elif workflow_config_errors:
+        status = "worker_connected_workflow_incomplete"
     elif missing_models:
         status = "worker_connected_missing_models"
     else:
@@ -401,6 +478,7 @@ async def check_wan_worker() -> dict:
         "queue_pending": len(pending),
         "workflow_nodes_verified": workflow_nodes_verified,
         "missing_nodes": missing_nodes,
+        "workflow_config_errors": workflow_config_errors,
         "model_selections_verified": model_selections_verified,
         "missing_models": missing_models,
         "unverified_models": unverified_models,

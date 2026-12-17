@@ -33,6 +33,24 @@ class Round4PipelineTests(unittest.TestCase):
         self.assertIn(("/projects/{project_id}/render/readiness", ("GET",)), routes)
         self.assertIn(("/projects/{project_id}/finalize", ("POST",)), routes)
 
+    def test_wan_scene_image_loader_is_part_of_the_video_route(self):
+        import inspect
+        from app.main import queue_open_source_video, _load_wan_scene_image
+        self.assertIn("image_data, image_extension = _load_wan_scene_image", inspect.getsource(queue_open_source_video))
+        self.assertIn("storage.download_object", inspect.getsource(_load_wan_scene_image))
+        from app.providers.round3_media_adapters import _workflow
+        self.assertIn("NEXORA_WAN_IMAGE_NODE_ID", inspect.getsource(_workflow))
+
+    def test_round4_ui_restores_wan_jobs_and_uses_actual_retry_count(self):
+        from pathlib import Path
+        script = Path(__file__).resolve().parents[1] / "app" / "static" / "round4.js"
+        source = script.read_text(encoding="utf-8")
+        self.assertIn("restoreRecentVideoJob", source)
+        self.assertIn("Resume Recent Video Job", source)
+        self.assertIn("/ai/film/jobs", source)
+        self.assertIn("result.attempt_count", source)
+        self.assertIn("workflow_config_errors", source)
+
     def test_studio_round4_script_is_served(self):
         routes = {route.path for route in router.routes}
         self.assertIn("/studio-round4.js", routes)

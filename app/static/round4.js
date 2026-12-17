@@ -1,6 +1,6 @@
 /* NEXORA Round 4 — open-source film pipeline controls. */
 (() => {
-  const state = { videoJob: null, musicJob: null };
+  const state = { videoJob: null, videoProjectId: null, musicJob: null };
   const el = (tag, attrs = {}, text = "") => {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -34,16 +34,17 @@
     scene.appendChild(new Option("Choose a scene", ""));
     const original = document.getElementById("generationScene");
     if (original) for (const option of original.options) scene.appendChild(new Option(option.text, option.value));
-    field(panel, "Scene for AI video", scene);
+    field(panel, "Scene for AI video (add a scene image for image-to-video)", scene);
     const videoPrompt = el("textarea", {id:"round4VideoPrompt", maxlength:"3000", placeholder:"Describe the scene motion and camera movement..."});
     field(panel, "Video prompt", videoPrompt);
     const workerCheck = el("button", {type:"button", className:"secondary"}, "Test Wan Worker");
     const videoButton = el("button", {type:"button"}, "Generate AI Video");
     const videoPoll = el("button", {type:"button", className:"secondary"}, "Check Video Job");
     const videoRetry = el("button", {type:"button", className:"secondary"}, "Retry Failed Video");
+    const resumeVideoButton = el("button", {type:"button", className:"secondary"}, "Resume Recent Video Job");
     videoPoll.disabled = true;
     videoRetry.disabled = true;
-    panel.append(workerCheck, videoButton, videoPoll, videoRetry);
+    panel.append(workerCheck, videoButton, videoPoll, videoRetry, resumeVideoButton);
     const videoStatus = el("div", {className:"muted", role:"status"}, "No video job started.");
     panel.appendChild(videoStatus);
     workerCheck.addEventListener("click", async () => {
@@ -58,7 +59,8 @@
           const missingNodes = (result.missing_nodes || []).join(", ");
           const missingModels = (result.missing_models || []).map(item => item.selected).join(", ");
           const unverifiedModels = (result.unverified_models || []).map(item => item.selected || item.reason).join(", ");
-          const detail = missingNodes ? " Missing nodes: " + missingNodes + "." : (missingModels ? " Missing model files: " + missingModels + "." : (unverifiedModels ? " Model selection not verifiable: " + unverifiedModels + "." : ""));
+          const workflowErrors = (result.workflow_config_errors || []).join(" ");
+          const detail = missingNodes ? " Missing nodes: " + missingNodes + "." : (workflowErrors ? " Workflow setup: " + workflowErrors : (missingModels ? " Missing model files: " + missingModels + "." : (unverifiedModels ? " Model selection not verifiable: " + unverifiedModels + "." : "")));
           status(videoStatus, "Worker preflight blocked: " + result.status + "." + detail + " No video job was submitted.");
         }
       } catch (error) { status(videoStatus, "Worker preflight failed: " + error.message); }
@@ -73,6 +75,7 @@
           body:JSON.stringify({scene_number:sceneNumber,prompt})
         });
         state.videoJob = result.request_id;
+        state.videoProjectId = id;
         videoPoll.disabled = false;
         videoRetry.disabled = true;
         status(videoStatus, "Video job queued: " + result.request_id);
@@ -80,7 +83,7 @@
     });
     videoPoll.addEventListener("click", async () => {
       const id = getProjectId();
-      if (!id || !state.videoJob) return;
+      if (!id || !state.videoJob || state.videoProjectId !== id) return;
       status(videoStatus, "Checking Wan video output...");
       try {
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video/" + encodeURIComponent(state.videoJob));
@@ -92,7 +95,18 @@
           videoRetry.disabled = false;
           status(videoStatus, "Video job failed. You can retry this saved prompt.");
         } else status(videoStatus, "Video worker status: " + result.status + ". Check again shortly.");
-      } catch (error) { status(videoStatus, "Video status failed: " + error.message); }
+      } catch (error) {
+        let failed = false;
+        try {
+          const jobs = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/film/jobs");
+          const saved = (jobs.jobs || []).find(item => item.request_id === state.videoJob && item.capability === "video");
+          failed = Boolean(saved && saved.status === "failed");
+        } catch (_) {}
+        videoRetry.disabled = !failed;
+        status(videoStatus, failed
+          ? "Video generation failed. The saved job can be retried."
+          : "Video status check failed: " + error.message);
+      }
     });
     videoRetry.addEventListener("click", async () => {
       const id = getProjectId();
@@ -102,10 +116,35 @@
         const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/video/" + encodeURIComponent(state.videoJob) + "/retry", {method:"POST"});
         videoRetry.disabled = true;
         videoPoll.disabled = false;
-        status(videoStatus, "Retry queued · attempt " + result.attempt + "/" + result.max_attempts + ".");
+        status(videoStatus, "Retry queued · attempt " + result.attempt_count + "/3.");
       } catch (error) { status(videoStatus, "Video retry failed: " + error.message); }
     });
 
+    const restoreRecentVideoJob = async () => {
+      const id = getProjectId();
+      if (!id) return;
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/film/jobs");
+        state.videoJob = null;
+        state.videoProjectId = id;
+        videoPoll.disabled = true;
+        videoRetry.disabled = true;
+        const latest = [...(result.jobs || [])].reverse().find(item =>
+          item.capability === "video" && ["queued", "processing", "failed"].includes(item.status)
+        );
+        if (!latest) return;
+        state.videoJob = latest.request_id;
+        state.videoProjectId = id;
+        videoPoll.disabled = false;
+        videoRetry.disabled = latest.status !== "failed";
+        status(videoStatus, latest.status === "failed"
+          ? "Restored a previous failed Wan job. Retry is available."
+          : "Restored a previous Wan job (" + latest.status + "). Check its status to continue.");
+      } catch (error) {
+        status(videoStatus, "Could not restore previous video jobs: " + error.message);
+      }
+    };
+    resumeVideoButton.addEventListener("click", restoreRecentVideoJob);
     panel.appendChild(el("hr"));
     const voiceText = el("textarea", {id:"round4VoiceText", maxlength:"4000", placeholder:"Paste the narration text for the voiceover..."});
     field(panel, "Voiceover text", voiceText);
@@ -239,6 +278,7 @@
     const subtitle = el("p", {className:"muted"}, "Next: generate or review the script and scene subtitles, then use the Studio's Export Video control below. Existing renderer combines scene clips, voiceover, music and optional burned-in subtitles.");
     panel.appendChild(subtitle);
     anchor.parentNode.insertBefore(panel, anchor);
+    void restoreRecentVideoJob();
     const paidPanel = document.getElementById("aiGenerationPanel");
     if (paidPanel) paidPanel.hidden = true;
   }

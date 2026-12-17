@@ -2,7 +2,7 @@
 
 ## Added in this round
 
-- **Video:** Wan 2.2 through an operator-owned ComfyUI API endpoint. The server loads an operator-curated workflow JSON and replaces only its approved CLIPTextEncode prompt node. Output polling accepts MP4/WebM signatures and caps downloads at 100 MiB.
+- **Video:** Wan 2.2 through an operator-owned ComfyUI API endpoint. The server loads an operator-curated workflow JSON and replaces its approved CLIPTextEncode prompt node. For image-to-video workflows it also uploads the selected NEXORA scene image to ComfyUI and replaces the configured LoadImage input for that job. Output polling accepts MP4/WebM signatures and caps downloads at 100 MiB.
 - **Voice:** Kokoro-82M through an operator-owned OpenAI-compatible `/v1/audio/speech` endpoint. Output must be a valid WAV and is capped at 25 MiB. The published Kokoro language set does not include Burmese; do not promise Burmese speech from this engine.
 - **Music:** ACE-Step 1.5 through its documented asynchronous REST API (`/release_task`, `/query_result`). The current adapter submits original text-to-music jobs and polls status only; output retrieval/asset persistence is intentionally left for Round 4.
 
@@ -11,6 +11,7 @@
 - `NEXORA_WAN_BASE_URL`: HTTPS ComfyUI endpoint (localhost HTTP only for development).
 - `NEXORA_WAN_WORKFLOW_JSON`: admin-curated Wan video API workflow.
 - `NEXORA_WAN_PROMPT_NODE_ID`: approved CLIPTextEncode node in that workflow.
+- `NEXORA_WAN_IMAGE_NODE_ID`: approved `LoadImage` node in an image-to-video workflow. NEXORA uploads the selected scene image to ComfyUI and replaces this node input for each job; it does not reuse a hard-coded notebook image across projects.
 - `NEXORA_KOKORO_BASE_URL`: HTTPS OpenAI-compatible Kokoro server.
 - `NEXORA_KOKORO_MODEL`: optional model identifier (defaults to `kokoro`).
 - `NEXORA_KOKORO_DEFAULT_VOICE`: voice ID installed on the local Kokoro server.

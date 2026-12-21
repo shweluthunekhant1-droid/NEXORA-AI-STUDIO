@@ -365,6 +365,65 @@ paths:
                 format: binary
         '404':
           $ref: '#/components/responses/NotFound'
+  /ai/huggingface-wan22/status:
+    get:
+      operationId: checkFreeWan22Readiness
+      summary: Check NEXORA's configured Wan 2.2 inference readiness
+      description: Read-only preflight. Does not submit a generation job or consume generation quota.
+      responses:
+        '200':
+          description: Provider readiness without credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '503':
+          description: Inference provider is not configured or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /projects/{project_id}/ai/huggingface-wan22/video:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: generateWan22SceneClip
+      summary: Generate a short Wan 2.2 clip for a scene with a saved PNG image
+      description: >-
+        Submits one short image-to-video generation request through NEXORA's
+        configured Hugging Face Wan 2.2 integration. The project must already
+        contain a saved PNG image for the selected scene. This is a short clip
+        (0.5 to 5 seconds), not a complete episode. Availability and free quota
+        are controlled by the upstream provider. Never assumes paid fallback.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Wan22SceneRequest'
+      responses:
+        '200':
+          description: Generated clip saved to the project
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Scene image must be saved before generation
+        '415':
+          description: The selected scene image must be PNG
+        '503':
+          description: Wan 2.2 provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -381,6 +440,28 @@ components:
         type: string
         format: uuid
   schemas:
+    Wan22SceneRequest:
+      type: object
+      required: [scene_number, prompt]
+      properties:
+        scene_number:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Existing project scene number with a saved PNG image
+        prompt:
+          type: string
+          minLength: 3
+          maxLength: 3000
+        duration_seconds:
+          type: number
+          minimum: 0.5
+          maximum: 5
+          default: 3
+        steps:
+          type: integer
+          enum: [4, 6, 8]
+          default: 4
     ProjectRequest:
       type: object
       required: [title, idea]

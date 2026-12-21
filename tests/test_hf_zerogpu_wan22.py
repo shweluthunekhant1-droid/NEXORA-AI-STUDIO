@@ -53,5 +53,22 @@ class HuggingFaceWan22AdapterTests(unittest.TestCase):
                 asyncio.run(check_hf_wan22_space())
 
 
+    def test_scene_request_rejects_unsupported_inference_steps(self):
+        from app.main import HuggingFaceVideoRequest
+        for steps in (5, 7, 9):
+            with self.subTest(steps=steps):
+                with self.assertRaises(Exception):
+                    HuggingFaceVideoRequest(scene_number=1, prompt="A cinematic scene", steps=steps)
+
+    def test_scene_request_accepts_supported_inference_steps(self):
+        from app.main import HuggingFaceVideoRequest
+        for steps in (4, 6, 8):
+            with self.subTest(steps=steps):
+                request = HuggingFaceVideoRequest(
+                    scene_number=1, prompt="A cinematic scene", steps=steps
+                )
+                self.assertEqual(request.steps, steps)
+
+
 if __name__ == "__main__":
     unittest.main()

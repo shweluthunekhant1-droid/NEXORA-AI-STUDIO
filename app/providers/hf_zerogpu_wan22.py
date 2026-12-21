@@ -62,6 +62,8 @@ async def generate_hf_wan22_i2v(
     """
     if not isinstance(image_bytes, bytes) or not 16 <= len(image_bytes) <= _MAX_IMAGE_BYTES:
         raise OpenSourceAdapterError("Scene image must be between 16 bytes and 20 MB.")
+    if not image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        raise OpenSourceAdapterError("Scene image must be a valid PNG file.")
     if not isinstance(image_name, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", image_name):
         raise OpenSourceAdapterError("Scene image filename is invalid.")
     prompt = str(prompt).strip()
@@ -156,7 +158,7 @@ async def generate_hf_wan22_i2v(
                     if message == "process_completed":
                         result_payload = event.get("output")
                         break
-                    if message in {"queue_full", " estimation"}:
+                    if message == "queue_full":
                         raise OpenSourceAdapterError("Hugging Face ZeroGPU queue is unavailable.")
                     if message == "process_starts":
                         continue

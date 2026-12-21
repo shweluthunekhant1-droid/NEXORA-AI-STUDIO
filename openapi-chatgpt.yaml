@@ -4,15 +4,87 @@ info:
   version: 0.3.1
   description: >-
     Authenticated API for managing NEXORA projects, drafting scripts,
-    checking production workflows, and rendering videos from supplied media.
-    Rendering currently uses local FFmpeg; this API does not claim to generate
-    original AI video footage.
+    generating optional Agnes AI video clips under explicit zero-cost checks,
+    and rendering project media with local FFmpeg. Agnes promotional pricing
+    is temporary and must be verified in the provider account before use.
 servers:
   - url: https://nexora-ai-studio.onrender.com
     description: NEXORA Render service
 security:
   - bearerAuth: []
 paths:
+  /agnes/video/status:
+    get:
+      operationId: getAgnesVideoReadiness
+      summary: Check Agnes video readiness without exposing the API key
+      security: []
+      responses:
+        '200':
+          description: Safe provider readiness and pricing notice
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /projects/{project_id}/agnes/video:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: startAgnesVideo
+      summary: Start one Agnes Video 2.5 Flash clip after explicit zero-cost confirmation
+      description: >-
+        Requires Studio authentication, server-side Agnes configuration, an
+        operator acknowledgement of the current $0 promotion, and
+        confirm_zero_cost=true for this request. The promotion is temporary;
+        the user must verify the current account price before every generation.
+        Each request creates one 4–12 second 720P clip.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgnesVideoRequest'
+      responses:
+        '200':
+          description: Agnes task submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Studio authentication is required
+        '409':
+          description: Provider disabled or current zero-cost terms not acknowledged
+        '428':
+          description: Per-request zero-cost confirmation is missing
+        '503':
+          description: Agnes provider unavailable
+  /projects/{project_id}/agnes/video/{video_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: video_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getAgnesVideo
+      summary: Poll an Agnes video task and save the completed MP4 to the project
+      responses:
+        '200':
+          description: Task progress and saved media
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '403':
+          description: Studio authentication is required
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Agnes status request failed
   /health:
     get:
       operationId: checkStudioHealth
@@ -470,6 +542,31 @@ components:
         burn_subtitles:
           type: boolean
           default: false
+    AgnesVideoRequest:
+      type: object
+      required: [prompt, confirm_zero_cost]
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        seconds:
+          type: integer
+          minimum: 4
+          maximum: 12
+          default: 5
+        aspect_ratio:
+          type: string
+          enum: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]
+          default: "16:9"
+        scene_number:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100
+        confirm_zero_cost:
+          type: boolean
+          const: true
+          description: Confirm that the current Agnes account dashboard shows $0 for this request.
     ProviderGenerationRequest:
       type: object
       required: [prompt, confirm_paid_generation]

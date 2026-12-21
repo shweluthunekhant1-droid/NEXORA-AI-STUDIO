@@ -28,8 +28,8 @@ from app.providers import provider_status, fal_queue
 from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
-from app.providers.hf_zerogpu_wan22 import generate_hf_wan22_i2v, check_hf_wan22_space
 )
+from app.providers.hf_zerogpu_wan22 import generate_hf_wan22_i2v, check_hf_wan22_space
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -682,7 +682,7 @@ class HuggingFaceVideoRequest(BaseModel):
     scene_number: int = Field(ge=1, le=100)
     prompt: str = Field(min_length=3, max_length=3000)
     duration_seconds: float = Field(default=3.0, ge=0.5, le=5.0)
-    steps: int = Field(default=4, ge=4, le=8)
+    steps: Literal[4, 6, 8] = 4
 
 
 @app.get("/ai/huggingface-wan22/status")

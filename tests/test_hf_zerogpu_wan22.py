@@ -1,5 +1,6 @@
 import os
 import unittest
+from pydantic import ValidationError
 from unittest.mock import patch
 
 from app.providers.open_source_adapters import OpenSourceAdapterError
@@ -57,7 +58,7 @@ class HuggingFaceWan22AdapterTests(unittest.TestCase):
         from app.main import HuggingFaceVideoRequest
         for steps in (5, 7, 9):
             with self.subTest(steps=steps):
-                with self.assertRaises(Exception):
+                with self.assertRaises(ValidationError):
                     HuggingFaceVideoRequest(scene_number=1, prompt="A cinematic scene", steps=steps)
 
     def test_scene_request_accepts_supported_inference_steps(self):

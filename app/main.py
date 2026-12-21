@@ -24,7 +24,7 @@ from app.dashboard import router as dashboard_router
 from app.rendering import (
     render_project, render_audio_mix, build_render_readiness, verify_rendered_video,
 )
-from app.providers import provider_status, fal_queue
+from app.providers import provider_status, fal_queue, agnes_video
 from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
@@ -1933,6 +1933,129 @@ def list_provider_generation_jobs(project_id: str):
             "error": str(item.get("error") or "")[:500] or None,
         })
     return {"project_id": project_id, "jobs": jobs[-20:]}
+
+
+
+class AgnesVideoRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    seconds: int = Field(default=5, ge=4, le=12)
+    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] = "16:9"
+    scene_number: int | None = Field(default=None, ge=1, le=100)
+    confirm_zero_cost: bool = False
+
+
+@app.get("/agnes/video/status")
+def agnes_video_status():
+    """Expose safe readiness metadata only; never expose the API key."""
+    return agnes_video.readiness()
+
+
+@app.post("/projects/{project_id}/agnes/video")
+async def start_agnes_video(project_id: str, request: AgnesVideoRequest):
+    """Submit one 4–12 second Agnes Flash clip after two explicit zero-cost gates."""
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Agnes video generation requires Studio authentication.")
+    readiness = agnes_video.readiness()
+    if readiness.get("status") != "configured_not_tested":
+        raise HTTPException(status_code=409, detail="Agnes video is unavailable. Check the private server configuration and current $0 offer.")
+    if not request.confirm_zero_cost:
+        raise HTTPException(status_code=428, detail="Confirm that the Agnes account currently shows $0 before submitting.")
+    path = project_path(project_id)
+    project = read_project(path)
+    if request.scene_number is not None and not any(
+        int(scene.get("scene", 0)) == request.scene_number for scene in project.get("scenes", [])
+    ):
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    try:
+        submitted = await agnes_video.submit_video(request.prompt, request.seconds, request.aspect_ratio)
+    except agnes_video.AgnesVideoError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    job = {
+        "capability": "video",
+        "provider": "agnes",
+        "request_id": submitted["video_id"],
+        "model": submitted["model"],
+        "status": submitted["status"].upper(),
+        "progress": submitted.get("progress", 0),
+        "scene_number": request.scene_number,
+    }
+    project.setdefault("provider_jobs", []).append(job)
+    project["provider_jobs"] = project["provider_jobs"][-50:]
+    save_project(path, project)
+    return {
+        "provider": "agnes",
+        "status": job["status"],
+        "video_id": job["request_id"],
+        "model": job["model"],
+        "progress": job["progress"],
+        "message": "Agnes video task submitted. Poll its video_id to retrieve and save the MP4.",
+    }
+
+
+@app.get("/projects/{project_id}/agnes/video/{video_id}")
+async def get_agnes_video(project_id: str, video_id: str):
+    """Poll an Agnes task and store a validated MP4 in the selected project."""
+    if not auth_required():
+        raise HTTPException(status_code=403, detail="Agnes video access requires Studio authentication.")
+    path = project_path(project_id)
+    project = read_project(path)
+    job = next((
+        item for item in project.get("provider_jobs", [])
+        if isinstance(item, dict)
+        and item.get("provider") == "agnes"
+        and item.get("capability") == "video"
+        and item.get("request_id") == video_id
+    ), None)
+    if not job:
+        raise HTTPException(status_code=404, detail="Agnes video job not found.")
+    if job.get("status") == "COMPLETED" and job.get("media"):
+        return {"provider": "agnes", "status": "COMPLETED", "video_id": video_id,
+                "progress": 100, "media": job["media"]}
+    try:
+        checked = await agnes_video.get_video(video_id)
+    except agnes_video.AgnesVideoError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    job["status"] = checked["status"].upper()
+    job["progress"] = checked["progress"]
+    if checked.get("error"):
+        job["error"] = checked["error"]
+    if checked["status"] == "completed" and checked.get("url") and not job.get("media"):
+        try:
+            data = await agnes_video.download_video(checked["url"], MAX_VIDEO_SIZE)
+            safe_id = str(uuid.UUID(project_id))
+            filename = f"{uuid.uuid4().hex}.mp4"
+            enforce_project_quota(safe_id, len(data))
+            if persistence.supabase_enabled() and len(data) > storage.MAX_OBJECT_SIZE:
+                raise RuntimeError("Generated video exceeds the private cloud storage per-file limit.")
+            storage.upload_object(safe_id, filename, data, "video/mp4")
+            folder = ASSETS / safe_id
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / filename).write_bytes(data)
+            local_url = f"/projects/{safe_id}/video-assets/{filename}"
+            if job.get("scene_number") is not None:
+                scene = next((item for item in project.get("scenes", [])
+                              if int(item.get("scene", 0)) == job["scene_number"]), None)
+                if scene:
+                    scene["video"] = local_url
+            job["media"] = {
+                "capability": "video",
+                "url": local_url,
+                "size_bytes": len(data),
+                "media_type": "video/mp4",
+            }
+            project.setdefault("generated_media", []).append(job["media"])
+        except (agnes_video.AgnesVideoError, httpx.HTTPError, OSError, RuntimeError, storage.StorageError) as exc:
+            job["media_save_error"] = str(exc)[:300]
+    save_project(path, project)
+    return {
+        "provider": "agnes",
+        "status": job["status"],
+        "video_id": video_id,
+        "progress": job.get("progress", 0),
+        "media": job.get("media"),
+        "media_save_error": job.get("media_save_error"),
+        "error": job.get("error"),
+    }
 
 
 app.include_router(dashboard_router)

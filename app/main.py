@@ -29,6 +29,7 @@ from app.providers.open_source_catalog import open_source_engine_status
 from app.providers.open_source_adapters import (
     OpenSourceAdapterError, generate_script, submit_comfy_image, get_comfy_image,
 )
+from app.providers.hf_zerogpu_wan22 import generate_hf_wan22_i2v, check_hf_wan22_space
 from app.media import AUDIO_TYPES, VIDEO_TYPES, detect_audio_extension, detect_video_extension
 from app.media_tools import MediaToolError, normalize_audio, optimize_image_bytes
 from app import persistence, storage, cloud_backup, identity
@@ -675,6 +676,88 @@ async def check_open_source_image(project_id: str, request_id: str):
     save_project(path, project)
     return {"status": "completed", "request_id": request_id, "scene": job["scene_number"],
             "image_url": image_url, "size_bytes": len(data)}
+
+
+class HuggingFaceVideoRequest(BaseModel):
+    scene_number: int = Field(ge=1, le=100)
+    prompt: str = Field(min_length=3, max_length=3000)
+    duration_seconds: float = Field(default=3.0, ge=0.5, le=5.0)
+    steps: Literal[4, 6, 8] = 4
+
+
+@app.get("/ai/huggingface-wan22/status")
+async def huggingface_wan22_status():
+    """Authenticated Space preflight; does not consume GPU quota."""
+    try:
+        return await check_hf_wan22_space()
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+@app.post("/projects/{project_id}/ai/huggingface-wan22/video")
+async def generate_huggingface_scene_video(project_id: str, request: HuggingFaceVideoRequest):
+    """Generate a short Wan 2.2 scene clip from its saved PNG image."""
+    path = project_path(project_id)
+    project = read_project(path)
+    scene = next((item for item in project.get("scenes", [])
+                  if int(item.get("scene", 0)) == request.scene_number), None)
+    if scene is None:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    image_url = scene.get("image")
+    expected_prefix = f"/projects/{str(uuid.UUID(project_id))}/assets/"
+    if not isinstance(image_url, str) or not image_url.startswith(expected_prefix):
+        raise HTTPException(status_code=409, detail="Save a scene image in NEXORA before generating its video.")
+    image_name = image_url.rsplit("/", 1)[-1]
+    if not re.fullmatch(r"[a-f0-9]{32}\.png", image_name):
+        raise HTTPException(status_code=415, detail="Wan 2.2 currently requires a PNG scene image.")
+    image_path = ASSETS / str(uuid.UUID(project_id)) / image_name
+    if not image_path.is_file():
+        raise HTTPException(status_code=404, detail="Scene PNG is not available in the project asset store.")
+    try:
+        image_bytes = image_path.read_bytes()
+        extension, video_bytes = await generate_hf_wan22_i2v(
+            image_bytes=image_bytes,
+            image_name=image_name,
+            prompt=request.prompt,
+            duration_seconds=request.duration_seconds,
+            steps=request.steps,
+        )
+    except OpenSourceAdapterError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    safe_id = str(uuid.UUID(project_id))
+    if persistence.supabase_enabled() and len(video_bytes) > storage.MAX_OBJECT_SIZE:
+        raise HTTPException(status_code=413, detail="Generated clip exceeds the private cloud storage 50 MiB file limit.")
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    folder = ASSETS / safe_id
+    folder.mkdir(parents=True, exist_ok=True)
+    enforce_project_quota(safe_id, len(video_bytes))
+    try:
+        storage.upload_object(safe_id, filename, video_bytes, "video/mp4")
+    except storage.StorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    (folder / filename).write_bytes(video_bytes)
+    video_url = f"/projects/{safe_id}/video-assets/{filename}"
+    scene["video"] = video_url
+    scene["video_source"] = "huggingface_wan22"
+    scene["video_generation"] = {
+        "engine": "wan2.2",
+        "provider": "huggingface_zerogpu",
+        "duration_seconds": request.duration_seconds,
+        "steps": request.steps,
+        "created_at": int(time.time()),
+        "size_bytes": len(video_bytes),
+    }
+    save_project(path, project)
+    return {
+        "status": "generated",
+        "engine": "wan2.2",
+        "scene": request.scene_number,
+        "video_url": video_url,
+        "duration_seconds": request.duration_seconds,
+        "size_bytes": len(video_bytes),
+        "note": "Short scene clip only; this endpoint does not create a continuous 30–45 second film.",
+    }
 
 
 

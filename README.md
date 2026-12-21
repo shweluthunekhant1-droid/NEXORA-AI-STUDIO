@@ -19,6 +19,16 @@ Web-first multi-agent media production workspace. Repository changes and CI vali
 - Selectable visual treatments: cinematic, documentary, clean, trailer, anime-colour treatment, and noir.
 - Per-scene independent subtitle text and voiceover script fields, with user-selected language tags.
 
+## Hugging Face Wan 2.2 short-clip adapter
+
+The Studio's Round 4 panel includes a separate Hugging Face Wan 2.2 control. It uses the server-side `HF_TOKEN` setting and the shared ZeroGPU Space to animate a saved PNG scene image into a short MP4 clip (up to 5 seconds). The access check only validates authentication and the current Gradio API schema; it does not consume GPU time or prove generation quality.
+
+The direct API routes are:
+- `GET /ai/huggingface-wan22/status` — authenticated Space/API preflight.
+- `POST /projects/{project_id}/ai/huggingface-wan22/video` — generate one short clip for a scene with a saved PNG image. JSON fields: `scene_number`, `prompt`, optional `duration_seconds` (0.5–5), and `steps` (4, 6, or 8).
+
+This is not a continuous episode generator. Separate scene generations may not preserve character, camera, or temporal continuity. Use the existing render readiness and finalization checks before treating a composed MP4 as verified. Shared ZeroGPU availability and quota are controlled by Hugging Face.
+
 ## Authentication and private deployment
 
 The Docker image enables authentication by default. Set `NEXORA_API_TOKEN` in the hosting platform's secret/environment settings to a randomly generated secret of at least 32 characters before starting the container. The Dashboard exchanges this token for a 12-hour `HttpOnly`, `SameSite=Strict`, `Secure` session cookie; the token is not written to browser storage. Keep HTTPS enabled and never place the token in source control, URLs, screenshots, or public issue reports. `/health`, `/`, and `/studio` remain reachable for platform checks and to load the sign-in screen; project, agent, provider, media, and render APIs require authentication. API documentation is disabled in the protected container. For local development, authentication remains off unless `NEXORA_REQUIRE_AUTH=true` is set.

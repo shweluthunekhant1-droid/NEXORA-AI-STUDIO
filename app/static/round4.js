@@ -106,6 +106,44 @@
       } catch (error) { status(videoStatus, "Video retry failed: " + error.message); }
     });
 
+    const hfGroup = el("div", {id:"hfWan22Panel"});
+    hfGroup.style.cssText = "margin-top:14px;padding:14px;border:1px solid rgba(103,232,210,.25);border-radius:12px";
+    hfGroup.appendChild(el("strong", {}, "Hugging Face Wan 2.2 · Short scene clip"));
+    hfGroup.appendChild(el("p", {className:"muted"}, "Uses the server-side HF_TOKEN and shared free ZeroGPU quota. Requires a saved PNG scene image. Generates one clip up to 5 seconds; it does not make a continuous full episode."));
+    const hfCheck = el("button", {type:"button", className:"secondary"}, "Check Wan 2.2 access");
+    const hfGenerate = el("button", {type:"button"}, "Generate Wan 2.2 Scene Clip");
+    const hfStatus = el("div", {className:"muted", role:"status"}, "Wan 2.2 has not been checked.");
+    hfGroup.append(hfCheck, hfGenerate, hfStatus);
+    hfCheck.addEventListener("click", async () => {
+      status(hfStatus, "Checking Hugging Face access and Wan 2.2 API schema without using GPU...");
+      hfCheck.disabled = true;
+      try {
+        const result = await apiCall("/ai/huggingface-wan22/status");
+        status(hfStatus, result.space_api_ready
+          ? "Access ready · Wan 2.2 API found · GPU generation has not yet been tested."
+          : "Hugging Face authenticated, but the Wan 2.2 Space API schema has changed.");
+      } catch (error) {
+        status(hfStatus, "Wan 2.2 access check failed: " + error.message);
+      } finally { hfCheck.disabled = false; }
+    });
+    hfGenerate.addEventListener("click", async () => {
+      const id = getProjectId(), sceneNumber = Number(scene.value), prompt = videoPrompt.value.trim();
+      if (!id || !sceneNumber || prompt.length < 3) return status(hfStatus, "Open a project, choose a scene, and enter a video prompt.");
+      hfGenerate.disabled = true;
+      status(hfStatus, "Submitting a short Wan 2.2 scene clip request. Shared ZeroGPU quota may limit availability...");
+      try {
+        const result = await apiCall("/projects/" + encodeURIComponent(id) + "/ai/huggingface-wan22/video", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({scene_number:sceneNumber,prompt,duration_seconds:5,steps:4})
+        });
+        status(hfStatus, "Scene " + result.scene + " clip saved · " + result.duration_seconds + "s. Review the scene in the project, then use Final MP4 Readiness to assemble clips. This is not a continuous episode.");
+        if (typeof loadProjects === "function") await loadProjects();
+      } catch (error) {
+        status(hfStatus, "Wan 2.2 generation failed: " + error.message);
+      } finally { hfGenerate.disabled = false; }
+    });
+    panel.appendChild(hfGroup);
+
     panel.appendChild(el("hr"));
     const voiceText = el("textarea", {id:"round4VoiceText", maxlength:"4000", placeholder:"Paste the narration text for the voiceover..."});
     field(panel, "Voiceover text", voiceText);

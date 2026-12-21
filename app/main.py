@@ -694,7 +694,7 @@ async def huggingface_wan22_status():
         raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
-@app.post("/projects/{project_id}/ai/video")
+@app.post("/projects/{project_id}/ai/huggingface-wan22/video")
 async def generate_huggingface_scene_video(project_id: str, request: HuggingFaceVideoRequest):
     """Generate a short Wan 2.2 scene clip from its saved PNG image."""
     path = project_path(project_id)

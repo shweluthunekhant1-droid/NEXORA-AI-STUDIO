@@ -71,5 +71,12 @@ class HuggingFaceWan22AdapterTests(unittest.TestCase):
                 self.assertEqual(request.steps, steps)
 
 
+    def test_wan22_route_does_not_shadow_existing_studio_video_job_route(self):
+        from app.main import app
+        paths = [route.path for route in app.routes]
+        self.assertIn("/projects/{project_id}/ai/huggingface-wan22/video", paths)
+        self.assertIn("/projects/{project_id}/ai/video", paths)
+
+
 if __name__ == "__main__":
     unittest.main()
